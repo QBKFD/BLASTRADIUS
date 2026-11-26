@@ -1,0 +1,6 @@
+[
+  {"name": "gateway", "listen": "0.0.0.0:18080", "upstream": "gateway:8000", "enabled": true},
+  {"name": "redis", "listen": "0.0.0.0:16379", "upstream": "redis:6379", "enabled": true},
+  {"name": "checker", "listen": "0.0.0.0:18001", "upstream": "checker:8001", "enabled": true},
+  {"name": "llm", "listen": "0.0.0.0:18002", "upstream": "mock_llm:8002", "enabled": true}
+]

@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+.env.*
+recordings
+out
+runtime
+**/__pycache__
+.pytest_cache
+.ruff_cache

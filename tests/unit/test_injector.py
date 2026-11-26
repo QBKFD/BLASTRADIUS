@@ -277,3 +277,19 @@ def test_utc_iso() -> None:
     assert utc_iso(1_767_225_600.12) == "2026-01-01T00:00:00.120000Z"
     assert utc_iso(None) is None
     assert GroundTruth("r", "F1", "n", "easy", "c", "t").to_json().endswith("\n")
+
+
+async def test_exec_redis_probe() -> None:
+    from blastradius.injector.clients import ExecRedisProbe
+
+    class Containers(FakeContainers):
+        async def exec(self, service: str, argv: list[str]) -> int:
+            if self.states[service].status != "running":
+                raise RuntimeError("container not running")
+            return 0
+
+    containers = Containers()
+    probe = ExecRedisProbe(containers)
+    assert await probe.ping() is True
+    await containers.stop("redis")
+    assert await probe.ping() is False

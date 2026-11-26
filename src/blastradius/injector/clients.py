@@ -10,6 +10,8 @@ from pathlib import Path
 
 import httpx
 
+from blastradius.injector.interfaces import ContainerControl
+
 POLICY_FILES = {"normal": "policy.yaml", "block_all": "policy_block_all.yaml"}
 
 
@@ -84,27 +86,16 @@ class FilePolicyStore:
         return hashlib.sha256((self.source_dir / POLICY_FILES[name]).read_bytes()).hexdigest()
 
 
-class TcpRedisProbe:
-    """PING sent directly to Redis (not through Toxiproxy)."""
+class ExecRedisProbe:
+    """PING with redis-cli inside the redis container. Redis is not published on
+    the host (D-077), so the injector cannot reach it over TCP. A stopped
+    container, or a failing exec, counts as no answer."""
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 6379, timeout_s: float = 1.0):
-        self.host = host
-        self.port = port
-        self.timeout_s = timeout_s
+    def __init__(self, containers: ContainerControl) -> None:
+        self.containers = containers
 
     async def ping(self) -> bool:
-        import redis.asyncio as aioredis
-        from redis.exceptions import RedisError
-
-        client = aioredis.Redis(
-            host=self.host,
-            port=self.port,
-            socket_timeout=self.timeout_s,
-            socket_connect_timeout=self.timeout_s,
-        )
         try:
-            return bool(await client.ping())
-        except (RedisError, OSError):
+            return await self.containers.exec("redis", ["redis-cli", "ping"]) == 0
+        except Exception:
             return False
-        finally:
-            await client.aclose()
