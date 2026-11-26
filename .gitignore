@@ -23,3 +23,6 @@ htmlcov/
 .DS_Store
 .idea/
 .vscode/
+
+# Runtime copies written by the injector (checker policy)
+runtime/

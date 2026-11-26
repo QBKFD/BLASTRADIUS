@@ -142,7 +142,8 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
 
 ## F4 checker_cpu_pressure (propagating)
 
-- **Injection:** `docker exec checker stress-ng --cpu 2 --timeout 120s`. The checker
+- **Injection:** `docker exec -d checker stress-ng --cpu 2 --timeout 150s` (fault
+  duration plus 30 s, so it cannot end before the revert; the revert stops it). The checker
   container has `cpus: 1.0`, so stress-ng competes with the checker inside the same
   CPU quota and does not load the rest of the host beyond one core.
 - **Verify:** `docker top checker` lists stress-ng processes.
@@ -187,8 +188,9 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
 
 ## F6 checker_bad_config (silent/misleading)
 
-- **Injection:** atomically replace the mounted checker policy file with
-  `policy_block_all.yaml` (threshold set to 0.0 instead of the normal value, so every
+- **Injection:** atomically replace the checker policy file with
+  `policy_block_all.yaml` (the runtime copy in `runtime/checker/`; the container
+  mounts that directory, not the file, so the rename is visible inside it) (threshold set to 0.0 instead of the normal value, so every
   prompt scores at or above it), then `POST /admin/reload` on the checker admin port.
 - **Verify:** `GET /admin/config` returns the hash of the block-all policy.
 - **Revert:** restore the normal policy file, reload, read back its hash.
