@@ -413,34 +413,46 @@ Entries marked **accepted** were accepted in owner review 3; the rest still need
 review.
 
 ### D-066 One package, one image for all Python services
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - gateway, checker, mock_llm and loadgen share one image; the command selects the
   service. Less build time and disk; one lock file.
 
 ### D-067 stress-ng in the shared image
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - Needed in the checker for F4. Present in all Python containers, unused elsewhere.
 
 ### D-068 Admin endpoints as a second uninstrumented server in the same process
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - Separate port, not traced, not in metrics, not routed through Toxiproxy.
 
 ### D-069 Prometheus metrics are server-side only, plus checker verdicts
+- **Accepted** (owner review 4), with the corrected sentence below.
 - No client-side metrics for outgoing calls. Redis, checker and LLM call errors and
-  retries are visible only in spans. Keeps F5 silent at the metric level as designed
-  (D-045) and gives a clear split between metric-only and trace-based evidence.
+  retries are visible only in spans. No metric reports the gateway's failed calls to
+  the checker or Redis, or its retries to mock_llm; metrics show only effects (403
+  and 503 counts, stopped series, traffic drops). This gives a clear split between
+  metric-only and trace-based evidence.
+- Consequence: in the app-only view, a metrics-only method cannot name Redis for F2
+  (no Redis exporter, D-021; noted in FAULTS.md).
 
 ### D-070 Tracing setup
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - OpenTelemetry auto-instrumentation for FastAPI, httpx and redis; OTLP over HTTP to
   Jaeger; batch span processor with 1 s delay; manual attributes listed in STAGE1.md;
   no attribute names a fault.
 
 ### D-071 One uvicorn worker per service
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - Simple CPU behaviour under the `cpus` caps. The capacity test shows whether it
   limits throughput at the chosen rate.
 
 ### D-072 Synthetic prompt set
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - About 2,000 prompts from templates with a fixed seed, about 5% malicious. No
   external dataset. `prompt_id` and `prompt_label` are removed from both RCA views.
 
 ### D-073 Checker scoring and CPU work
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - Keyword weights plus a deterministic hash term in [0, 0.3); normal threshold 0.9;
   block-all threshold 0.0. CPU work as SHA-256 iterations, calibrated once on the
   server to about 5 ms, then fixed.
@@ -451,13 +463,16 @@ review.
   request has the same latency on every run.
 
 ### D-075 Load generator details
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - Open loop, 50 client ids, in-flight cap 500 (overflow counted), client timeout
   15 s, schedule lag recorded; p99 lag under 50 ms required at the chosen rate.
 
 ### D-076 Redis rate limit 1000 per client per minute
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - Never triggers at the planned load; the baseline check confirms zero 429s.
 
 ### D-077 Published ports
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - 127.0.0.1 only: 18080 gateway entry, 16686 Jaeger, 9090 Prometheus, 8474
   Toxiproxy API, 19002 checker admin, 19003 mock_llm admin. Redis not published.
 
@@ -472,9 +487,11 @@ review.
   above twice the 5 rps value, 5xx above 1%, or loadgen p99 lag above 50 ms.
 
 ### D-080 Unit tests run on the Mac without Docker
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - FastAPI test client, fakeredis, respx. Integration tests only on the server.
 
 ### D-081 Image versions pinned by tag and digest
+- **Provisionally accepted** (owner review 4); final confirmation pending.
 - Recorded in each run manifest.
 
 ### D-082 Restart policy `no` for every container
@@ -503,3 +520,11 @@ to D-073, D-075 to D-077, D-080 and D-081 still need review.
 - Owner. Adds to D-061.
 - The README limitations (stage 6) state that results describe Haiku 5.5 and Opus
   5.5 at `effort = "low"`, not each model's best configuration.
+
+## Owner review 4, 2026-11-26
+
+All entries below: 2026-11-26, before results.
+
+D-069 accepted with the corrected sentence. D-066 to D-068, D-070 to D-073, D-075 to
+D-077, D-080 and D-081 provisionally accepted; the owner confirms or changes them
+after the Mac-side build (MORNING_REPORT.md).

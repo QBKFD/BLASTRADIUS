@@ -113,6 +113,11 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
 - **Misleading signals:** the only component returning errors is gateway. checker and
   mock_llm traffic drops could be read as a problem there. The correct answer needs
   the Redis client spans or the missing Redis container.
+- **View note:** in the app-only view there is no Redis exporter and no container
+  data, and no metric reports the gateway's Redis errors (D-069). A method that uses
+  only metrics cannot name Redis for F2 in that view; it sees gateway 503s and traffic
+  drops at checker and mock_llm. Traces (Redis client spans) or the full view are
+  needed.
 
 ## F3 llm_rate_limit_429 (propagating)
 

@@ -99,7 +99,8 @@ mock_llm.
   sampling.
 - **prometheus**: scrape interval 5 s (revisited after the baseline noise check,
   before any fault run). Request counts, error counts, latency histograms per service
-  and route, client-side latency per outgoing edge, checker verdict counts.
+  and route, checker verdict counts. Server side only; outgoing calls are visible only
+  in spans (D-069).
 - **loadgen**: open-loop Poisson arrivals at a fixed rate with a fixed seed, fixed
   prompt set with a known benign/malicious mix (target about 5% blocked in normal
   operation). Writes one line per request (send time, latency, status).
@@ -505,5 +506,5 @@ Done when:
 
 ## Open questions (for owner review)
 
-1. Stage 1 proposals in STAGE1.md still open: D-066 to D-073 (D-069 waiting on owner
-   review of its full text), D-075 to D-077, D-080, D-081.
+1. Stage 1 decisions provisionally accepted, to be confirmed after the Mac-side
+   build: D-066 to D-068, D-070 to D-073, D-075 to D-077, D-080, D-081.
