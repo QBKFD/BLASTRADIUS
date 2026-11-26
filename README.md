@@ -7,7 +7,8 @@ baseline, statistical, LLM) are scored on the same recordings of traces and metr
 **Scope:** the benchmark measures fault localisation, not detection. RCA methods are
 told when the incident started and must find which component caused it.
 
-**Status:** stage 0 (plan). Nothing is built or measured yet. No results.
+**Status:** stage 1, Mac-side code and unit tests built. Not yet run on the server.
+Nothing is measured yet. No results.
 
 - [PLAN.md](PLAN.md): stages, deliverables, done tests, planned metrics
 - [FAULTS.md](FAULTS.md): fault catalog, ground truth format, expected symptoms

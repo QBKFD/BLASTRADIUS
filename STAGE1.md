@@ -1,7 +1,7 @@
 # Stage 1 plan: toy system and observability
 
-Planning only. Nothing in this file is built yet. The server is not set up; Docker is
-not run before it is. Choices here are logged in DECISIONS.md (D-066 onward) as
+Steps 1 to 8 (Mac side) are built; see MORNING_REPORT.md. Docker files are written
+but not built or run. Steps 9 to 13 wait for the server. Choices here are logged in DECISIONS.md (D-066 onward) as
 proposed, before results. Done tests are in PLAN.md, stage 1.
 
 ## Work order
@@ -11,7 +11,8 @@ On the Mac (no Docker; code and unit tests only):
 1. `common`: settings, telemetry setup, metrics helpers, admin server helper.
 2. `checker` with unit tests.
 3. `mock_llm` with unit tests.
-4. `gateway` with unit tests (Redis faked with fakeredis, HTTP faked with respx).
+4. `gateway` with unit tests (Redis faked with fakeredis, HTTP faked with
+   `httpx.MockTransport`, D-097).
 5. `loadgen` with unit tests (schedule determinism, open-loop timing logic).
 6. Prompt set: generator script and the committed prompt file.
 7. Dockerfile, `compose.yaml`, Prometheus, Jaeger and Toxiproxy config files.
@@ -57,7 +58,7 @@ also contains `stress-ng` (D-067), used for fault F4 in the checker container.
 Planned dependencies (added when stage 1 starts): fastapi, uvicorn, httpx, redis,
 prometheus-client, pyyaml, opentelemetry-sdk, opentelemetry-exporter-otlp-proto-http,
 opentelemetry-instrumentation-fastapi, opentelemetry-instrumentation-httpx,
-opentelemetry-instrumentation-redis; dev: fakeredis, respx, pytest-asyncio. Versions
+opentelemetry-instrumentation-redis; dev: fakeredis, pytest-asyncio. Versions
 locked in `uv.lock`.
 
 ## Services

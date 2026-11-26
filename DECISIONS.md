@@ -488,6 +488,7 @@ review.
 
 ### D-080 Unit tests run on the Mac without Docker
 - **Provisionally accepted** (owner review 4); final confirmation pending.
+- **Amended by D-097** (respx replaced by `httpx.MockTransport`).
 - FastAPI test client, fakeredis, respx. Integration tests only on the server.
 
 ### D-081 Image versions pinned by tag and digest
@@ -528,3 +529,84 @@ All entries below: 2026-11-26, before results.
 D-069 accepted with the corrected sentence. D-066 to D-068, D-070 to D-073, D-075 to
 D-077, D-080 and D-081 provisionally accepted; the owner confirms or changes them
 after the Mac-side build (MORNING_REPORT.md).
+
+## Stage 1 build, Mac side (proposed)
+
+All entries below: 2026-11-26, before results, proposed. Made while writing the
+code; listed for owner review in MORNING_REPORT.md.
+
+### D-085 Checker CPU work runs on the event loop
+- The `/classify` handler is async and does the SHA-256 work inline, so one checker
+  process serves requests one at a time. CPU pressure (F4) then shows as queueing
+  latency. A sync handler would run in a thread pool and spread the work across
+  threads under the GIL, which is harder to reason about.
+
+### D-086 FastAPI "receive" and "send" sub-spans left out
+- They add two spans per request and carry no RCA evidence. Jaeger memory goes
+  further (D-019).
+
+### D-087 Gateway decision value "limited"
+- `gateway.decision` is `allowed`, `blocked`, `error`, or `limited` (Redis counter
+  over the limit, 429). `limited` is not expected at the planned load (D-076).
+
+### D-088 Gateway fails closed on any non-200 checker answer
+- Connection error, timeout, any non-200 status, or a body that does not parse: 403
+  with the policy-block body. Extends D-045, which named 500 only.
+
+### D-089 Redis client without retries; total 50 ms limit
+- redis-py retries are off (one attempt per request). The INCR plus EXPIRE pipeline
+  also runs under a 50 ms total limit, on top of the socket timeouts. Key TTL 120 s.
+
+### D-090 mock_llm details
+- Error mode: per-request decision from a hash of the request id, so a partial rate
+  hits the same requests on every run.
+- Rate limit mode: token bucket with one second of capacity (at least 1 token), full
+  when the mode is set.
+- Errors and 429 return at once, without the model latency (fail fast, FAULTS.md F1).
+- Invalid requests: 400 in the Anthropic error shape. Output tokens = words in the
+  answer; input tokens = characters / 4.
+
+### D-091 Load generator details
+- Request id = first 16 hex characters of SHA-256 over (seed, index). Status
+  strings: HTTP code, `timeout`, `error:<type>`, `overflow`. Log written as CSV,
+  gzip if the name ends in `.gz`.
+- The loadgen container idles; a run is started with `docker compose exec`.
+- `MOCK_LLM_LATENCY_SEED` is fixed at 0 in compose. Whether load and latency seeds
+  change per run is decided in stage 2.
+
+### D-092 Prompt set composition
+- Exactly 100 of 2,000 prompts are malicious (5%), each with one policy phrase of
+  weight 1.0. Under the normal policy the checker blocks exactly the malicious
+  prompts (tested); the hash term never crosses the threshold on its own.
+
+### D-093 Fault mechanics
+- F4: `stress-ng --timeout` = fault duration + 30 s, so it cannot end before the
+  revert; the revert stops it with `pkill`.
+- F2: Redis PING via `docker exec redis redis-cli ping`, because Redis is not
+  published on the host (D-077). Revert is confirmed only when PING works and
+  gateway health is OK.
+- F6: the injector writes a runtime copy of the policy in `runtime/checker/`
+  (git-ignored); the checker mounts that directory, so the atomic rename is seen.
+
+### D-094 Injector timeline on failure
+- Hold time counts from confirmation. If injection is never confirmed within 10 s,
+  the run is still held and reverted, `injection_verified` is false and
+  `inject_confirmed_at` is null (the run is excluded, FAULTS.md). A revert not
+  confirmed within 60 s raises an error with the record attached; the runner must
+  stop, because the system is not clean.
+
+### D-095 Capacity test details
+- Latency measured at the load generator (through Toxiproxy), not from gateway spans.
+  Timeouts, connection errors and overflow count as errors. Step i uses seed + i.
+  If no step saturates, no load rate is set and the owner decides.
+
+### D-096 Images and container details
+- python 3.12.16-slim-trixie, uv 0.11.28, redis 8.12.0-alpine, toxiproxy 2.13.0,
+  jaeger 2.23.0, prometheus v3.16.0; digests read from the public registries on
+  2026-11-26 (D-081). The apt packages stress-ng and procps are not version-pinned.
+- App containers run as a non-root user. Jaeger takes OTLP over HTTP only.
+  Toxiproxy has no health check.
+
+### D-097 Test tooling
+- `httpx.MockTransport` instead of respx (one dependency fewer); amends D-080.
+  Integration tests are deselected by default and run with `pytest -m integration`.
