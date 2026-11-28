@@ -1,0 +1,20 @@
+# Prices per model for the budget guard (PLAN.md budget section, R-02).
+# USD per million tokens, prompts up to 100k tokens. Batch = 50% of standard.
+# Source: PLAN.md, list prices as read on 2026-11-25. Re-read from the provider's
+# pricing page at the freeze.
+read_on: "2026-11-25"
+# EUR per USD. Placeholder 1.0 until the owner sets the rate (R-02); 1.0 is
+# higher than recent rates, so it overstates EUR cost.
+usd_to_eur: 1.0
+margin: 0.10
+models:
+  claude-haiku-5-5:
+    input_usd_per_mtok: 0.10
+    output_usd_per_mtok: 0.50
+    batch_input_usd_per_mtok: 0.05
+    batch_output_usd_per_mtok: 0.25
+  claude-opus-5-5:
+    input_usd_per_mtok: 4.00
+    output_usd_per_mtok: 20.00
+    batch_input_usd_per_mtok: 2.00
+    batch_output_usd_per_mtok: 10.00
