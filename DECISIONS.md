@@ -818,8 +818,11 @@ RCA result exists at this point.
   changed here (STAGE1.md step 13).
 
 ### D-108 Toxiproxy mem_limit 64m -> 128m
-- 2026-11-29, after results (baseline session 1 memory), proposed during the
-  unattended night run; needs owner review.
+- 2026-11-29, after results (baseline session 1 memory). Proposed at 00:03 during
+  the unattended night run; the owner asked for the same change at 00:05 (night
+  plan), so the source is owner.
+- Baseline session 1 (2026-11-28 22:47 UTC) ran with toxiproxy `mem_limit` 64m.
+  Sessions 2 and 3 and every later run use 128m.
 - Session 1 (40 rps): toxiproxy docker stats mean 56.5 MiB, peak 61.1 MiB; cgroup
   `memory.peak` 61.9 MiB of 64 MiB (96.7%). The capacity test showed the same peak
   at 80 rps. cgroup `memory.events` showed `max 0` and `oom_kill 0`, so the limit
@@ -831,3 +834,7 @@ RCA result exists at this point.
   removes the OOM risk. Total `mem_limit` 2560m, still under 3 GB.
 - Alternative not taken: keep 64m until the owner decides. Rejected because an OOM
   kill during sessions 2 or 3 or a debug run would lose that run.
+- Applied 2026-11-29 00:04 on the server: toxiproxy container recreated with
+  128m. The gateway and loadgen containers were also restarted (not recreated) to
+  drop pooled connections to the old proxy; the owner's instruction was to
+  recreate toxiproxy only. Stack healthy afterwards, smoke test passed.
