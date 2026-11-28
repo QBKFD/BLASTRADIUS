@@ -34,7 +34,9 @@ services:
     environment:
       <<: *app-env
       CHECKER_POLICY_PATH: /etc/checker/policy.yaml
-      CHECKER_CPU_ITERATIONS: "20000"  # placeholder; calibrated on the server (step 10)
+      # Default is a placeholder until calibrated (step 10, D-101). The override
+      # from the environment is used only by the calibration sweep.
+      CHECKER_CPU_ITERATIONS: "${CHECKER_CPU_ITERATIONS:-20000}"
     volumes:
       # Directory mount, so the injector's atomic rename is visible (FAULTS.md F6).
       - ../runtime/checker:/etc/checker:ro

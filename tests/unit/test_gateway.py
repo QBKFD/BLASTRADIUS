@@ -215,6 +215,7 @@ async def test_span_attributes(span_capture) -> None:
     spans = {s.name: s for s in cap.spans()}
     assert spans["llm.call"].attributes["llm.attempts"] == 2
     assert spans["POST /v1/chat"].attributes["gateway.decision"] == "allowed"
+    assert spans["POST /v1/chat"].attributes["gateway.request_id"] == "rid-1"
     assert spans["llm.call"].parent.span_id == spans["POST /v1/chat"].context.span_id
 
 

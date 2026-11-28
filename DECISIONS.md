@@ -637,3 +637,91 @@ the first `docker compose up --build` on the server.
   client; the stage 2 recorder will too.
 - Seen while checking: the OTel SDK adds a random `service.instance.id` per
   process to the resource. It changes when a container restarts. Not acted on yet.
+
+## Stage 1 server measurements, setup
+
+All entries below: 2026-11-28, before results. No calibration, capacity or noise
+number had been measured when they were written. One checker span (22.8 ms at
+20,000 iterations) was seen while checking the span format; D-101 says how it was
+used.
+
+### D-100 service.instance.id in the RCA views
+- Owner. Follows the note at the end of D-099.
+- The OTel SDK puts a random `service.instance.id` on every span's resource; it
+  changes when a container restarts.
+- full view: kept. A restart is a real infrastructure signal, like `up` and
+  `docker_stats.csv` in that view.
+- app-only view: replaced by a constant per service, so a restart is not visible
+  through it.
+- Implemented in the stage 2 recorder and loader, with a test for each view.
+
+### D-101 Checker calibration rule and candidate grid
+- Owner (rule); proposed (grid, the second stop condition, tie rule, measurement
+  path).
+- STAGE1.md step 10 fixed only the target (about 5 ms), not the selection rule.
+- Rule: for each candidate `cpu_iterations` value, recreate the checker with that
+  value and confirm it through `GET /admin/config`; send 50 warm-up and then 300
+  measured requests to `POST /classify`, one at a time; measure the server-side
+  duration of the checker's `POST /classify` server span from Jaeger; choose the
+  candidate whose median is closest to 5 ms. Tie: the smaller value.
+- Stop without a choice if even the smallest candidate's median is above 5 ms
+  (owner), or if the largest candidate's median is below 5 ms (proposed; no
+  extrapolation past the grid).
+- Grid: 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 8000. Chosen
+  from the earlier observation that 20,000 iterations gave 20 to 40 ms; if cost is
+  roughly linear, 5 ms is near 2,500 to 5,000, so the steps are finer there.
+- Requests go from the loadgen container straight to `checker:8001`, not through
+  Toxiproxy; the server-side span does not include the proxy hop. No other load
+  runs. CPU steal is recorded with `vmstat 1` and reported per candidate. The
+  in-process `cpu_work` median is also recorded for reference and is not used for
+  the choice.
+- `CHECKER_CPU_ITERATIONS` in compose reads the environment so the sweep can set
+  it; the chosen value becomes the compose default.
+
+### D-102 Baseline collector
+- Proposed. Implements the STAGE1.md baseline script as
+  `src/blastradius/scripts/baseline.py`, with `src/blastradius/scripts/hostmon.py`
+  for the host monitors.
+- Runs on the host. One loadgen schedule of 660 s: 60 s warm-up (not scored), then
+  600 s scored, split into ten 1-minute windows. Requests are assigned to windows
+  by planned send time, spans by start time.
+- Latency series from spans: gateway `POST /v1/chat` server span, checker
+  `POST /classify` server span, mock_llm `POST /v1/messages` server span, and the
+  gateway's Redis client spans (Redis has no spans of its own).
+- docker stats: `docker stats --no-stream` in a loop, one sample about every 2 s
+  (each call takes about 1 to 2 s, so the actual interval is 2 s or a little
+  more). Memory is also read from cgroup v2 `memory.peak` (since container start,
+  includes page cache) as a second figure.
+- Traces exported from Jaeger in 10 s chunks by service gateway.
+- Trace completeness matches loadgen request ids to a new gateway server span
+  attribute `gateway.request_id`. The id is opaque (D-091). Whether the RCA views
+  keep it is decided with the stage 2 loader.
+- Redis failure rate = gateway 503 / scored requests. The gateway returns 503 only
+  when the Redis step fails or times out.
+- All three sessions use load seed 100, so the request schedule is the same and
+  differences between sessions come from the host.
+- Sessions 2 and 3 are started by transient systemd timers about 6 and 12 hours
+  after session 1.
+
+### D-103 Redis timeout rule for the baseline check
+- Owner (brief of 2026-11-28). The brief referred to this rule as already logged;
+  it was not in this file, so it is logged here, before any baseline result.
+- If more than 0.1% of scored requests in a baseline session fail at the Redis step
+  (gateway 503), the gateway Redis timeout is raised from 50 ms to 200 ms and the
+  session is run again.
+
+### D-104 Server housekeeping
+- Owner (security updates only); proposed (details).
+- `unattended-upgrades` enabled through `/etc/apt/apt.conf.d/20auto-upgrades`.
+  `52unattended-upgrades-security-only` clears the origin list of the Debian
+  default (which also allows point-release updates) and allows only the two
+  Debian-Security origins. Docker and other third-party repositories are not
+  upgraded automatically.
+- `Automatic-Reboot "false"`: with restart policy `no` (D-082) a reboot stops the
+  stack.
+- The apt timers (`apt-daily`, `apt-daily-upgrade`, once a day each with a random
+  delay) can run during a measurement. Their next run times are noted with each
+  session.
+- uv 0.11.28 (same version as the Dockerfile) installed for the `deploy` user in
+  `~/.local/bin`; STAGE1.md server setup lists it and it was missing. Needed for
+  the smoke test and the host-side scripts.

@@ -148,8 +148,8 @@ Retention 2 days and 1 GB.
 - Auto-instrumentation: FastAPI (server spans), httpx (client spans), redis (client
   spans). Standard semantic convention attributes.
 - Manual attributes: gateway server span `gateway.decision`
-  (`allowed`, `blocked`, `error`); a gateway span `llm.call` around the retry loop
-  with `llm.attempts`; checker server span `checker.verdict`, `checker.score`;
+  (`allowed`, `blocked`, `error`) and `gateway.request_id` (D-102); a gateway span
+  `llm.call` around the retry loop with `llm.attempts`; checker server span `checker.verdict`, `checker.score`;
   mock_llm server span `llm.output_tokens`.
 - `service.name` is the only resource attribute that names the component. No
   attribute names a fault.

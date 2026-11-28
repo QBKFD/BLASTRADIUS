@@ -213,6 +213,8 @@ def create_app(
     @app.post("/v1/chat")
     async def chat(body: ChatRequest, request: Request) -> JSONResponse:
         request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
+        # Lets the recorder match loadgen log lines to traces (completeness check).
+        trace.get_current_span().set_attribute("gateway.request_id", request_id)
 
         try:
             count = await count_request(body.client_id)
