@@ -28,8 +28,9 @@ EXPECTED = {
     "F6": ("checker", "misconfiguration"),
     "none": ("none", "none"),
 }
-# Without container data there is no CPU evidence; both methods type a latency
-# rise as added_latency (R-21). The component is still right.
+# Decided behaviour (R-21, accepted 2026-11-29): without container data there is
+# no CPU evidence, so both methods type a latency rise as added_latency. The
+# component is right; the pair differs from the F4 ground truth by design.
 EXPECTED_APP_ONLY = EXPECTED | {"F4": ("checker", "added_latency")}
 
 

@@ -10,6 +10,9 @@ system was read on this branch; every test uses synthetic recordings. No thresho
 below was fitted to data; each is a named parameter with a default, to be tuned on
 dev runs only.
 
+Owner review, 2026-11-29 (before results): R-01 to R-25 accepted as proposed,
+with the notes on R-02, R-18 and R-21 below.
+
 ## LLM budget guard
 
 ### R-01 Ledger entry kinds and committed spend
@@ -31,7 +34,9 @@ dev runs only.
   the Claude API reference (cached 2026-11-03). Margin 10%.
 - `usd_to_eur` is set to 1.0 as a placeholder. PLAN.md asks for a fixed rate in
   this file but gives none. 1.0 is above recent EUR per USD rates, so EUR cost is
-  overstated (stricter cap). **Owner to set the rate.**
+  overstated (stricter cap).
+- **Accepted** (owner review 2026-11-29): 1.0 is kept on purpose. It overstates
+  EUR cost, which is the safe direction for a hard cap.
 - Haiku 5.5 costs more above 100k input tokens; the guard refuses those prompts, so
   the file holds only the lower band.
 
@@ -180,6 +185,9 @@ dev runs only.
   latency, resource only. Fired rules are ranked by priority, then strength. If
   nothing fires, the answer is "none". The list is not padded with guesses, so
   top-3 often equals top-1 for this method.
+- **Accepted** (owner review 2026-11-29): top-3 stays unpadded. README note
+  (stage 6): the rule baseline's top-3 accuracy is close to its top-1 because it
+  lists only the rules that fired; it is not a ranking over all candidates.
 - Defaults (`RuleParams`), none fitted: share rise 0.3 for connection errors, 5xx
   and categorical shifts; 429 rise 0.1; "serves almost none" = served/called at
   most 0.2; series or container gone = presence at most 0.2 after at least 0.8 in
@@ -213,7 +221,9 @@ dev runs only.
 - Consequence: for F4 in the app-only view both methods name the right component
   with the wrong fault type, by construction. The alternative, defaulting to
   cpu_saturation because that is the only latency fault in the catalog, uses
-  catalog knowledge the methods are not supposed to have. **Owner to confirm.**
+  catalog knowledge the methods are not supposed to have.
+- **Accepted** (owner review 2026-11-29). The F4 app-only test expects
+  (checker, added_latency).
 
 ### R-22 Statistical method: what is scored and how candidates are ordered
 - Scored: served/called ratio, connection error, timeout, 5xx and 429 shares,
