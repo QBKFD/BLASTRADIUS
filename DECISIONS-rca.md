@@ -170,3 +170,78 @@ dev runs only.
 - ok, throttled (429), http_5xx, http_4xx from the HTTP status; without a status,
   an error span is a timeout if an exception type or the status message contains
   "timeout", otherwise a connection error.
+
+## RCA methods
+
+### R-18 Rule baseline structure and default thresholds
+- Callees (redis, checker, mock_llm) are checked first; the gateway is blamed only
+  if no callee rule fires. Per component, in priority order: unavailable,
+  rate_limited, error_responses, misconfiguration (only if no earlier rule fired),
+  latency, resource only. Fired rules are ranked by priority, then strength. If
+  nothing fires, the answer is "none". The list is not padded with guesses, so
+  top-3 often equals top-1 for this method.
+- Defaults (`RuleParams`), none fitted: share rise 0.3 for connection errors, 5xx
+  and categorical shifts; 429 rise 0.1; "serves almost none" = served/called at
+  most 0.2; series or container gone = presence at most 0.2 after at least 0.8 in
+  the baseline; `up` at most 0.5; latency ratio 2.0; CPU ratio 2.0 and at least 50%
+  of one core; memory at least 0.9 of the limit.
+- `network_loss` has no rule (no initial fault and no clear symptom to write a
+  rule from). The statistical method cannot output it either.
+
+### R-19 Baseline window
+- Both methods compare against [incident - 105 s, incident - 5 s), clipped at the
+  start of the recording. 100 s fits inside the 120 s minimum baseline phase, so
+  the 30 s settle is never used. The 5 s gap is there because a fault can act
+  between inject issue and confirm, before the incident time (for example
+  `docker compose stop` returns after the container has exited). Both are
+  parameters.
+
+### R-20 Statistical method: bins, z-scores, threshold
+- 10 s bins; a last bin shorter than 5 s is dropped, so the 15 s cut has one
+  incident bin. z = direction x (mean of incident bins - mean of baseline bins) /
+  max(sd of baseline bins, floor). Floors: 0.02 for shares, max(1 ms, 5% of the
+  baseline mean) for times, max(1 point, 5%) for CPU percent. At least 3 baseline
+  bins. Anomalous at z >= 3. All defaults, not fitted.
+- On synthetic data (6 extra seeds, all cuts) one control run got a false alarm at
+  the 15 s cut (checker verdict share, few events per bin). Left as is: the floor
+  and threshold are tuned on dev runs, not on synthetic data.
+
+### R-21 Latency without resource evidence is typed added_latency
+- Both methods type a latency rise as cpu_saturation (or memory_saturation) only
+  when container data shows that resource saturated. Without container data (the
+  app-only view) the type is added_latency.
+- Consequence: for F4 in the app-only view both methods name the right component
+  with the wrong fault type, by construction. The alternative, defaulting to
+  cpu_saturation because that is the only latency fault in the catalog, uses
+  catalog knowledge the methods are not supposed to have. **Owner to confirm.**
+
+### R-22 Statistical method: what is scored and how candidates are ordered
+- Scored: served/called ratio, connection error, timeout, 5xx and 429 shares,
+  latency and exclusive time, categorical shares (two-sided), metric presence and
+  `up`, container presence, CPU, memory. Not scored: request rates, because a
+  callee's rate is set by its caller (traffic to checker and mock_llm falls in F2,
+  traffic to mock_llm falls in F5 and F6).
+- Order: anomalous components without an anomalous callee, then other anomalous
+  components, each by score, each with its anomalous fault types by z; then
+  "none"; then the remaining components with their best type.
+
+### R-23 Categorical output shifts
+- A shift in the share of any low-cardinality string or bool span attribute value
+  (at most 10 values in the view), or of a single-label counter's label value,
+  is read as misconfiguration. Not specific to the checker: on this system it picks
+  up `checker.verdict` and `checker_verdicts_total`, and also `gateway.decision`.
+- The rules accept a shift only when no error rule fired. The statistical method
+  does not; it often lists (gateway, misconfiguration) below the root cause,
+  because `gateway.decision` moves with every fault.
+
+### R-24 Host steal not used by the methods
+- `host_vmstat.csv` is loaded in the full view but neither method reads it. Steal
+  is a host property, not a candidate component; it is for the sensitivity
+  analysis.
+
+### R-25 Method interface
+- `diagnose(view, incident_time, params=None) -> Diagnosis`: pure functions, no
+  I/O, same output for the same input. `Diagnosis` has ranked, unique
+  `Candidate(component, fault_type)` pairs and a free-form evidence dict that is
+  not scored. Compute time, tokens and cost (PLAN.md interface) are measured by the
+  stage 3 runner around the call, not inside it.
