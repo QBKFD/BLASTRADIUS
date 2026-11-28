@@ -73,3 +73,100 @@ dev runs only.
 - `chunk_size(items)` returns how many items from the front fit in the remaining
   budget; `reserve_many(items)` reserves a chunk all or nothing. Batch submission
   itself is not written yet.
+
+## Recording loader and views
+
+### R-08 Trace file format expected by the loader
+- `traces.jsonl.gz`: one JSON object per line, either a Jaeger api_v3 response
+  (`{"result": {"resourceSpans": [...]}}`, as returned by `jaeger.py`) or a bare
+  `{"resourceSpans": [...]}`. The stage 2 recorder decides how lines are cut (per
+  trace or per query); the loader keeps each (trace id, span id) once, since a
+  trace is returned once for every service queried.
+- Span kind and status code are read as OTLP ints (what the api_v3 test payload
+  uses) or as enum names (`SPAN_KIND_SERVER`, what protobuf JSON gives). Exception
+  events are kept, because they tell timeouts from connection errors.
+- The loader has its own span type (adds events and status message) instead of
+  `jaeger.Span`, so `jaeger.py` on main is not touched.
+
+### R-09 Metrics file format expected by the loader
+- PLAN.md leaves the format to stage 2. Proposed: `metrics.json.gz` (or
+  `metrics.json`) holding one Prometheus `/api/v1/query_range` response, or a JSON
+  list of them, with raw counter values (no `rate()`), step = scrape interval.
+  Exactly one `metrics.*` file per run.
+- A series that is absent for some samples is read as stopped there (killed
+  target, staleness marker). A counter that drops is a reset. A series first seen
+  more than 1.5 scrapes after its job's first sample is read as starting from 0
+  (prometheus_client creates a label child on first use).
+
+### R-10 Topology description given to methods
+- `rca/topology.py`: components, call edges (gateway calls redis, checker,
+  mock_llm), Prometheus job per component, and the Toxiproxy listen ports that
+  identify a client span's target (16379 redis, 18001 checker, 18002 mock_llm;
+  `db.system = redis` also identifies redis). A test checks it against
+  `deploy/toxiproxy.json`, `deploy/prometheus.yml` and the gateway settings.
+- This is the "topology description" PLAN.md allows in stage 5. It carries no
+  fault information. Without it, every client span has `server.address =
+  toxiproxy` and the callee is only visible from the callee's own server span,
+  which is missing exactly when the callee is down.
+
+### R-11 What the app-only view keeps
+- Series whose `job` label is gateway, checker or mock_llm, except `up` and
+  `scrape_*`. This keeps the services' own process metrics
+  (`process_cpu_seconds_total`, `process_resident_memory_bytes`): they come from
+  the services' `/metrics`, so they are application data. The methods on this
+  branch do not use them.
+- Both views drop `prompt_id` and `prompt_label` from the loadgen log (D-072).
+  `manifest.json` is in neither view.
+
+### R-12 Views are cut at incident time + 120 s by default
+- `load_view` cuts at incident + 120 s unless told otherwise, the longest
+  evidence window in PLAN.md. The fault lasts 120 s, so the recovery period is
+  never shown to a method. `View.cut` gives the 15, 30 and 60 s cuts.
+- "Observable by the cut" means: spans that ended, metric and docker and vmstat
+  samples taken, and loadgen requests whose response came back (send time +
+  latency) by then.
+
+### R-13 Container names
+- docker stats rows are matched to components by compose service name, with or
+  without the `<project>-` prefix and `-<n>` suffix (`blastradius-checker-1`).
+  The docker_stats.csv columns expected: `ts, container, cpu_pct, mem_bytes,
+  mem_limit_bytes` (CPU percent of one core, as `docker stats` prints it).
+  `host_vmstat.csv`: `ts` plus the vmstat column names; `st` is steal.
+
+### R-14 Synthetic recordings
+- `rca/synthetic.py` simulates the toy system per request (Poisson arrivals,
+  lognormal latencies, the F3 token bucket and gateway retries in time order) and
+  writes every file in the layout, using the real loadgen writer, the real ground
+  truth record and the injector's fault catalog.
+- Fault effects follow the FAULTS.md expected symptoms, which are pre-run
+  hypotheses. Tests on synthetic data check the code, not accuracy on the real
+  system. Span names and attributes match the instrumented gateway (old HTTP
+  semantic conventions: `http.url`, `http.status_code`); a test runs the real
+  gateway with OTel instrumentation and parses its spans.
+- Effects start 0.05 s after inject issue, so slightly before the confirm time
+  (the incident time), as expected on the real system.
+- Not modelled: in-flight gauge, host steal correlated with load, Jaeger loss,
+  clock effects, checker queueing beyond a lognormal.
+
+### R-15 Shared feature layer
+- Both methods read the same per-component features over a time window
+  (`rca/features.py`): from traces, served and called rates, served/called ratio,
+  connection error, timeout, 5xx and 429 shares, median latency, median exclusive
+  time, shares of categorical span attribute values; from metrics, series
+  presence, `up`, request rate, 5xx and 429 shares, mean latency from the
+  histogram, shares of single-label counter values (checker verdicts); from docker
+  stats, container presence, mean CPU, max memory / limit.
+- The gateway's callers are the loadgen requests, so its called rate and failures
+  come from the loadgen log.
+- Exclusive time of a server span = its duration minus the union of the client
+  spans the same service made in the same trace. Backoff waits between mock_llm
+  attempts count as gateway time, as FAULTS.md F3 expects.
+
+### R-16 Minimum events per feature
+- A share, percentile or mean needs at least `min_events = 5` events in the
+  window or bin, otherwise the feature is left out. Default, not tuned.
+
+### R-17 Client call outcomes
+- ok, throttled (429), http_5xx, http_4xx from the HTTP status; without a status,
+  an error span is a timeout if an exception type or the status message contains
+  "timeout", otherwise a connection error.
