@@ -610,3 +610,30 @@ code; listed for owner review in MORNING_REPORT.md.
 ### D-097 Test tooling
 - `httpx.MockTransport` instead of respx (one dependency fewer); amends D-080.
   Integration tests are deselected by default and run with `pytest -m integration`.
+
+## Server bring-up fixes
+
+All entries below: 2026-11-28, before results (no measurement taken). Fixes found on
+the first `docker compose up --build` on the server.
+
+### D-098 Runtime files prepared by scripts/setup-runtime.sh
+- Owner (fix requested); proposed (details).
+- Found: the checker exited with `FileNotFoundError: /etc/checker/policy.yaml`;
+  `runtime/checker/` did not exist, so Docker created it empty and owned by root.
+- Fix: `scripts/setup-runtime.sh` runs before `docker compose up`. It creates
+  `runtime/checker/` owned by the current user, copies the default policy with an
+  atomic rename, and is safe to re-run (resets the policy to the default). If the
+  directory exists but belongs to another user, it stops and prints the `chown`
+  command instead of using sudo.
+
+### D-099 Jaeger queries use the api_v3 HTTP endpoints
+- Owner (fix requested); proposed (details).
+- Found: Jaeger 2.23 returns 404 for `/api/services` and `/api/traces`.
+- Fix: `src/blastradius/jaeger.py` uses `/api/v3/services`, `/api/v3/traces` (with
+  `query.service_name`, `query.start_time_min`, `query.start_time_max`,
+  `query.num_traces`; both times required, RFC 3339) and `/api/v3/traces/{id}`.
+  Responses are OTLP JSON. "No traces found" is a 404 and is read as an empty
+  result. Paths checked against the running server. The smoke test uses this
+  client; the stage 2 recorder will too.
+- Seen while checking: the OTel SDK adds a random `service.instance.id` per
+  process to the resource. It changes when a container restarts. Not acted on yet.

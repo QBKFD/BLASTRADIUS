@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from blastradius.jaeger import JaegerClient
 from blastradius.loadgen import prompts as prompt_set
 
 pytestmark = pytest.mark.integration
@@ -55,18 +56,19 @@ def test_smoke() -> None:
         time.sleep(12)  # span batch delay plus two scrape intervals
         assert _requests_total(client) > before
 
-        traces = client.get(
-            JAEGER + "/api/traces", params={"service": "gateway", "limit": 50, "lookback": "5m"}
-        ).json()["data"]
+        jaeger = JaegerClient(client, JAEGER)
+        assert {"gateway", "checker", "mock_llm"} <= set(jaeger.services())
+        now = time.time()
+        gateway_spans = jaeger.find_traces("gateway", now - 300, now + 5, limit=50)
+        trace_ids = {s.trace_id for s in gateway_spans}
+        traces = [jaeger.get_trace(tid) for tid in sorted(trace_ids)[:20]]
+
     found = False
-    for t in traces:
-        procs = {pid: p["serviceName"] for pid, p in t["processes"].items()}
-        spans = t["spans"]
-        services = {procs[s["processID"]] for s in spans}
-        names = {s["operationName"] for s in spans}
-        if {"gateway", "checker", "mock_llm"} <= services and "llm.call" in names:
-            has_redis = any("redis" in s["operationName"].lower() or any(
-                tag["key"] == "db.system" and tag["value"] == "redis" for tag in s["tags"]
-            ) for s in spans)  # fmt: skip
-            found = found or has_redis
+    for spans in traces:
+        services = {s.service for s in spans}
+        names = {s.name for s in spans}
+        has_redis = any(s.attributes.get("db.system") == "redis" for s in spans)
+        if {"gateway", "checker", "mock_llm"} <= services and "llm.call" in names and has_redis:
+            found = True
+            break
     assert found, "no trace with gateway, redis, checker and mock_llm spans"

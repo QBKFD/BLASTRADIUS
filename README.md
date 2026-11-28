@@ -29,6 +29,21 @@ git config core.hooksPath .githooks   # once per clone: gitleaks pre-commit hook
 
 Secrets go in `.env` (git-ignored); see `.env.example`.
 
+## Running the stack
+
+```sh
+scripts/setup-runtime.sh                       # before every `docker compose up`
+docker compose -f deploy/compose.yaml up --build -d
+```
+
+`setup-runtime.sh` creates `runtime/checker/` owned by the current user and copies the
+default checker policy into it. It is safe to re-run and resets the policy to the
+default. If Docker starts first, it creates that directory as root; the script then
+stops and prints the `chown` command to fix it.
+
+Jaeger 2.x serves only the v3 query API (`/api/v3/services`, `/api/v3/traces`); the v1
+paths return 404. `src/blastradius/jaeger.py` wraps it.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
