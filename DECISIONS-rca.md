@@ -82,6 +82,7 @@ with the notes on R-02, R-18 and R-21 below.
 ## Recording loader and views
 
 ### R-08 Trace file format expected by the loader
+- **Amended by R-26** (RECORDING_FORMAT.md).
 - `traces.jsonl.gz`: one JSON object per line, either a Jaeger api_v3 response
   (`{"result": {"resourceSpans": [...]}}`, as returned by `jaeger.py`) or a bare
   `{"resourceSpans": [...]}`. The stage 2 recorder decides how lines are cut (per
@@ -94,6 +95,7 @@ with the notes on R-02, R-18 and R-21 below.
   `jaeger.Span`, so `jaeger.py` on main is not touched.
 
 ### R-09 Metrics file format expected by the loader
+- **Amended by R-26** (RECORDING_FORMAT.md).
 - PLAN.md leaves the format to stage 2. Proposed: `metrics.json.gz` (or
   `metrics.json`) holding one Prometheus `/api/v1/query_range` response, or a JSON
   list of them, with raw counter values (no `rate()`), step = scrape interval.
@@ -115,6 +117,7 @@ with the notes on R-02, R-18 and R-21 below.
   which is missing exactly when the callee is down.
 
 ### R-11 What the app-only view keeps
+- **Amended by R-26** (RECORDING_FORMAT.md).
 - Series whose `job` label is gateway, checker or mock_llm, except `up` and
   `scrape_*`. This keeps the services' own process metrics
   (`process_cpu_seconds_total`, `process_resident_memory_bytes`): they come from
@@ -124,6 +127,7 @@ with the notes on R-02, R-18 and R-21 below.
   `manifest.json` is in neither view.
 
 ### R-12 Views are cut at incident time + 120 s by default
+- **Amended by R-26** (RECORDING_FORMAT.md).
 - `load_view` cuts at incident + 120 s unless told otherwise, the longest
   evidence window in PLAN.md. The fault lasts 120 s, so the recovery period is
   never shown to a method. `View.cut` gives the 15, 30 and 60 s cuts.
@@ -132,6 +136,7 @@ with the notes on R-02, R-18 and R-21 below.
   latency) by then.
 
 ### R-13 Container names
+- **Amended by R-26** (RECORDING_FORMAT.md).
 - docker stats rows are matched to components by compose service name, with or
   without the `<project>-` prefix and `-<n>` suffix (`blastradius-checker-1`).
   The docker_stats.csv columns expected: `ts, container, cpu_pct, mem_bytes,
@@ -255,3 +260,38 @@ with the notes on R-02, R-18 and R-21 below.
   `Candidate(component, fault_type)` pairs and a free-form evidence dict that is
   not scored. Compute time, tokens and cost (PLAN.md interface) are measured by the
   stage 3 runner around the call, not inside it.
+
+## Night run, 2026-11-29
+
+All entries below: 2026-11-29, before results. Source noted per entry.
+
+### R-26 Recording format fixed (RECORDING_FORMAT.md)
+- Owner (the nine rules); proposed (details). Amends R-08, R-09, R-11, R-12, R-13.
+- Metrics: raw samples from instant queries with a range selector
+  (`{__name__=~".+"}[300s]`), not `query_range`, stored as a JSON list of the
+  responses in `metrics.json.gz`. A stopped series is a gap, never a value
+  carried forward by the lookback.
+- Traces: one trace per line; the recorder pages through Jaeger and writes
+  `trace_completeness` (traces with a gateway server span / loadgen rows that were
+  sent) to the manifest; below 0.99 the run gets the flag
+  `trace_completeness_below_0.99`. A flag does not exclude the run (D-024).
+- `incident.json` is `{"incident_time": "<ISO Z>"}`.
+- `docker_stats.csv`: `ts, container, state, cpu_pct, mem_bytes, mem_limit_bytes`,
+  one row per container per sample, stopped containers with their state and empty
+  usage; CPU in percent of one core. A container counts as present only when its
+  state is `running`.
+- vmstat as CSV with named columns. Every CSV and manifest timestamp is unix float
+  seconds; `incident.json` and `ground_truth.json` keep ISO Z.
+- Cuts by span end. A loadgen row is visible at send time + latency, a timeout at
+  send time + `loadgen_timeout_s` (manifest, default 15 s), an overflow at its
+  planned time.
+- The topology description goes to every method, the LLM included; added to
+  PLAN.md ("RCA task definition").
+- The recording includes the settle phase; `phases.settle_end` in the manifest
+  marks its end. The view carries `settle_end`, and both methods clip their
+  baseline at it.
+- Consequence for R-11: the loader now reads two manifest fields
+  (`phases.settle_end`, `loadgen_timeout_s`) and nothing else from it. The manifest
+  must not hold any fault field; a test checks the synthetic one.
+- The loader still tolerates the R-08 variants (bare `resourceSpans` lines, enum
+  names, duplicate spans) and a single metrics response instead of a list.

@@ -137,7 +137,7 @@ def type_scores(z: dict[str, float], threshold: float) -> dict[str, float]:
 def diagnose(view: View, incident_time: float, params: StatParams | None = None) -> Diagnosis:
     p = params or StatParams()
     ev = Evidence(view)
-    b0, b1 = baseline_window(incident_time, p.baseline_s, p.gap_s, view.start)
+    b0, b1 = baseline_window(incident_time, p.baseline_s, p.gap_s, view.analysis_start)
     base_bins = bins(b0, b1, p)
     inc_bins = bins(incident_time, view.end, p)
     z = {c: zscores(ev, c, base_bins, inc_bins, p) for c in COMPONENTS}

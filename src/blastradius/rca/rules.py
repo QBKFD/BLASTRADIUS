@@ -115,7 +115,7 @@ def component_rules(fb: dict, fw: dict, p: RuleParams, has_server: bool) -> list
 def diagnose(view: View, incident_time: float, params: RuleParams | None = None) -> Diagnosis:
     p = params or RuleParams()
     ev = Evidence(view)
-    b0, b1 = baseline_window(incident_time, p.baseline_s, p.gap_s, view.start)
+    b0, b1 = baseline_window(incident_time, p.baseline_s, p.gap_s, view.analysis_start)
     fired: dict[str, list[tuple]] = {}
     for c in (*CALLEES[ENTRY], ENTRY):
         fb = ev.features(c, b0, b1)

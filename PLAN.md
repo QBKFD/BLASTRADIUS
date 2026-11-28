@@ -157,16 +157,20 @@ components.
 
 ```
 recordings/<run_id>/
-  manifest.json       git SHA, image digests, config hashes, seeds, load rate
+  manifest.json       git SHA, image digests, config hashes, seeds, load rate,
+                      settle phase mark, trace completeness
   incident.json       incident time given to RCA methods
-  traces.jsonl.gz     Jaeger export for the run window
-  metrics.*           Prometheus range-query export (format decided in stage 2)
+  traces.jsonl.gz     Jaeger export for the run window, one trace per line
+  metrics.json.gz     raw Prometheus samples (range selectors, not query_range)
   host_vmstat.csv     vmstat 1 s, including steal
-  docker_stats.csv    per-container CPU and memory, 2 s
+  docker_stats.csv    per-container state, CPU and memory, 2 s, stopped ones included
   requests.csv.gz     loadgen per-request log
   ground_truth.json   injector output; in no RCA view
   injector.log        in no RCA view
 ```
+
+File formats, timestamps, cut rules and the settle phase mark: RECORDING_FORMAT.md
+(R-26 on branch rca-methods).
 
 ### RCA views
 
@@ -183,7 +187,11 @@ tables.
 
 ## RCA task definition
 
-- **Input:** one RCA view of one recording and the incident time.
+- **Input:** one RCA view of one recording, the incident time, and the topology
+  description (components, call edges, Prometheus job per component, and the
+  Toxiproxy port-to-component map that identifies the callee of a client span).
+  Every method gets the same topology description, the LLM method included (as
+  text in its prompt). It contains no fault information.
 - **Incident time:** the true fault start (confirm timestamp). See "Scope" above.
 - **Output:** a ranked list of candidates. Each candidate is a component from
   {gateway, checker, mock_llm, redis, none} and a fault type from the vocabulary in

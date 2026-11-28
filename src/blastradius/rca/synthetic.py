@@ -29,7 +29,7 @@ from pathlib import Path
 from blastradius.common.metrics import DURATION_BUCKETS
 from blastradius.injector.faults import catalog
 from blastradius.injector.ground_truth import GroundTruth, utc_iso
-from blastradius.loadgen.runner import RequestRecord, write_records
+from blastradius.loadgen.runner import CLIENT_TIMEOUT_S, RequestRecord, write_records
 
 CONTAINERS_MEM_MB = {
     "gateway": 256,
@@ -47,6 +47,8 @@ CHECKER_TIMEOUT_S = 1.0
 LLM_MAX_RETRIES = 2
 RETRY_AFTER_S = 1.0
 FAULT_IDS = ("F1", "F2", "F3", "F4", "F5", "F6")
+METRICS_WINDOW_S = 300.0  # range selector width per exported query
+TRACE_COMPLETENESS_MIN = 0.99
 CONTROL = "none"
 
 
@@ -464,18 +466,20 @@ def _write_metrics(sim: _Sim, path: Path) -> None:
         key = (name, tuple(sorted(labels.items())))
         series[key].append([round(ts, 3), repr(float(value))])
 
-    scrape = c.t0 + 2.5
-    for job in routes:
+    for k, job in enumerate(routes):
         events = sorted(sim.events[job])
         verdicts = sorted(sim.verdicts) if job == "checker" else []
-        base = {"job": job, "instance": f"{job}:{8000 + list(routes).index(job)}"}
-        s = scrape
+        base = {"job": job, "instance": f"{job}:{8000 + k}"}
+        # Raw samples: each target has its own scrape offset plus a little jitter.
+        s = c.t0 + 2.5 + 0.37 * k
         pos = vpos = 0
         epoch = -1
         while s < sim.tl.end:
+            s_next = s + c.scrape_s
+            s += sim.rng.uniform(-0.005, 0.005)
             if sim.down(job, s):
                 add("up", base, s, 0)
-                s += c.scrape_s
+                s = s_next
                 continue
             e = sim.epoch(job, s)
             if e != epoch:  # process (re)start: counters from zero
@@ -530,13 +534,20 @@ def _write_metrics(sim: _Sim, path: Path) -> None:
             idle_cpu = 0.002 * (s - (sim.restart_at if epoch == 1 else c.t0))
             add("process_cpu_seconds_total", base, s, cpu + idle_cpu)
             add("process_resident_memory_bytes", base, s, 60e6 + sim.rng.gauss(0, 2e5))
-            s += c.scrape_s
-    result = [
-        {"metric": {"__name__": name, **dict(labels)}, "values": values}
-        for (name, labels), values in sorted(series.items())
-    ]
-    payload = {"status": "success", "data": {"resultType": "matrix", "result": result}}
-    path.write_bytes(gzip.compress(json.dumps(payload).encode(), mtime=0))
+            s = s_next
+    # One instant query with a range selector per window (t - w, t], in time order
+    # (RECORDING_FORMAT.md).
+    payloads = []
+    t = c.t0
+    while t < sim.tl.end:
+        lo, t = t, t + METRICS_WINDOW_S
+        result = []
+        for (name, labels), values in sorted(series.items()):
+            vals = [v for v in values if lo < v[0] <= t]
+            if vals:
+                result.append({"metric": {"__name__": name, **dict(labels)}, "values": vals})
+        payloads.append({"status": "success", "data": {"resultType": "matrix", "result": result}})
+    path.write_bytes(gzip.compress(json.dumps(payloads).encode(), mtime=0))
 
 
 def _write_docker(sim: _Sim, path: Path) -> None:
@@ -548,11 +559,12 @@ def _write_docker(sim: _Sim, path: Path) -> None:
     ends["redis"] = ends["gateway"]
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["ts", "container", "cpu_pct", "mem_bytes", "mem_limit_bytes"])
+    w.writerow(["ts", "container", "state", "cpu_pct", "mem_bytes", "mem_limit_bytes"])
     t = c.t0 + 1.0
     while t < sim.tl.end:
         for name, mem_mb in CONTAINERS_MEM_MB.items():
-            if sim.down(name, t):
+            if sim.down(name, t):  # stopped containers are listed, without usage
+                w.writerow([f"{t:.3f}", f"blastradius-{name}-1", "exited", "", "", ""])
                 continue
             cpu = 0.3 + abs(sim.rng.gauss(0, 0.2))
             if name in ends:
@@ -566,7 +578,14 @@ def _write_docker(sim: _Sim, path: Path) -> None:
                 cpu = 99.0 + sim.rng.uniform(-1.5, 1.0)
             mem = mem_mb * 2**20 * 0.3 + sim.rng.gauss(0, 2e5)
             w.writerow(
-                [f"{t:.3f}", f"blastradius-{name}-1", f"{cpu:.2f}", int(mem), mem_mb * 2**20]
+                [
+                    f"{t:.3f}",
+                    f"blastradius-{name}-1",
+                    "running",
+                    f"{cpu:.2f}",
+                    int(mem),
+                    mem_mb * 2**20,
+                ]
             )
         t += c.docker_s
     path.write_text(buf.getvalue())
@@ -643,7 +662,30 @@ def generate(cfg: SynthConfig, root: Path) -> Path:
         f"{utc_iso(tl.issue)} inject {fault.fault_id} {fault.fault_name}\n"
         f"{utc_iso(tl.revert_issue)} revert {fault.fault_id} {fault.fault_name}\n"
     )
-    (run_dir / "manifest.json").write_text(
-        json.dumps({"git_sha": "synthetic", "seed": cfg.seed, "load_rps": cfg.rate_rps}) + "\n"
-    )
+    traces = len({r.rid for r in reqs})  # every request has a gateway server span here
+    ratio = traces / len(reqs) if reqs else 0.0
+    manifest = {
+        "run_id": run_id,
+        "git_sha": "synthetic",
+        "image_digests": {},
+        "config_hashes": {},
+        "seeds": {"synthetic": cfg.seed},
+        "load_rps": cfg.rate_rps,
+        "scrape_interval_s": cfg.scrape_s,
+        "loadgen_timeout_s": CLIENT_TIMEOUT_S,
+        "phases": {
+            "run_start": cfg.t0,
+            "settle_end": cfg.t0 + cfg.settle_s,
+            "export_end": tl.end,
+        },
+        "trace_completeness": {
+            "traces": traces,
+            "loadgen_requests": len(reqs),
+            "ratio": ratio,
+            "threshold": TRACE_COMPLETENESS_MIN,
+            "below_threshold": ratio < TRACE_COMPLETENESS_MIN,
+        },
+        "flags": [] if ratio >= TRACE_COMPLETENESS_MIN else ["trace_completeness_below_0.99"],
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return run_dir

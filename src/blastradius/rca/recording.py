@@ -1,11 +1,11 @@
 """Recording loader and RCA views (PLAN.md "Recording layout" and "RCA views").
 
 `load_view` reads only the files that belong to the requested view. It never opens
-`ground_truth.json`, `injector.log` or `manifest.json`. Ground truth is read with
+`ground_truth.json` or `injector.log`. From `manifest.json` it reads exactly two
+fields (`phases.settle_end`, `loadgen_timeout_s`). Ground truth is read with
 `load_ground_truth`, which only the scorer uses.
 
-File formats are partly decided in stage 2; the ones this loader expects are
-listed in DECISIONS-rca.md (R-08, R-09).
+File formats: RECORDING_FORMAT.md (R-26).
 """
 
 from __future__ import annotations
@@ -34,7 +34,10 @@ DOCKER_FILE = "docker_stats.csv"
 REQUESTS_FILE = "requests.csv.gz"
 GROUND_TRUTH_FILE = "ground_truth.json"
 INJECTOR_LOG = "injector.log"
-NEVER_IN_VIEW = (GROUND_TRUTH_FILE, INJECTOR_LOG, "manifest.json")
+MANIFEST_FILE = "manifest.json"
+NEVER_IN_VIEW = (GROUND_TRUTH_FILE, INJECTOR_LOG)
+DEFAULT_LOADGEN_TIMEOUT_S = 15.0  # loadgen CLIENT_TIMEOUT_S, used if the manifest has none
+RUNNING = "running"
 
 # Loadgen columns removed from both views (STAGE1.md, D-072).
 DROPPED_REQUEST_COLUMNS = ("prompt_id", "prompt_label")
@@ -86,20 +89,32 @@ class RequestRow:
     latency_ms: float | None
     status: str
     client_id: str
+    visible_ts: float  # when the result was known to the load generator
 
-    @property
-    def done_ts(self) -> float:
-        """When the result was known to the load generator."""
-        start = self.sent_ts if self.sent_ts is not None else self.planned_ts
-        return start + (self.latency_ms or 0.0) / 1000.0
+
+def visible_at(
+    planned_ts: float,
+    sent_ts: float | None,
+    latency_ms: float | None,
+    status: str,
+    timeout_s: float = DEFAULT_LOADGEN_TIMEOUT_S,
+) -> float:
+    """RECORDING_FORMAT.md "Cuts": overflow at planned time, timeout at send time +
+    the loadgen timeout, everything else at send time + latency."""
+    if sent_ts is None or status == "overflow":
+        return planned_ts
+    if status == "timeout":
+        return sent_ts + timeout_s
+    return sent_ts + (latency_ms or 0.0) / 1000.0
 
 
 @dataclass(frozen=True)
 class DockerRow:
     ts: float
     container: str
-    cpu_pct: float
-    mem_bytes: float
+    state: str  # Docker state; usage is None unless running
+    cpu_pct: float | None
+    mem_bytes: float | None
     mem_limit_bytes: float | None
 
 
@@ -122,6 +137,14 @@ class View:
     requests: tuple[RequestRow, ...]
     docker: tuple[DockerRow, ...] | None  # None in the app-only view
     vmstat: tuple[VmstatRow, ...] | None  # None in the app-only view
+    settle_end: float | None = None  # from the manifest; baselines start after it
+
+    @property
+    def analysis_start(self) -> float:
+        """Earliest time a baseline may use: data start, clipped at the settle end."""
+        if self.settle_end is None:
+            return self.start
+        return max(self.start, self.settle_end)
 
     @property
     def start(self) -> float:
@@ -142,7 +165,7 @@ class View:
                 Series(s.name, s.labels, tuple(p for p in s.samples if p[0] <= end))
                 for s in self.series
             ),
-            requests=tuple(r for r in self.requests if r.done_ts <= end),
+            requests=tuple(r for r in self.requests if r.visible_ts <= end),
             docker=None if self.docker is None else tuple(d for d in self.docker if d.ts <= end),
             vmstat=None if self.vmstat is None else tuple(v for v in self.vmstat if v.ts <= end),
         )
@@ -276,22 +299,26 @@ def _opt_float(v: str | None) -> float | None:
     return None if v is None or v == "" else float(v)
 
 
-def load_requests(path: Path) -> list[RequestRow]:
+def load_requests(path: Path, timeout_s: float = DEFAULT_LOADGEN_TIMEOUT_S) -> list[RequestRow]:
     rows = []
     for row in csv.DictReader(io.StringIO(_read_text(path))):
         for col in DROPPED_REQUEST_COLUMNS:
             row.pop(col, None)
+        planned = float(row["planned_ts"])
+        sent = _opt_float(row.get("sent_ts"))
+        latency = _opt_float(row.get("latency_ms"))
         rows.append(
             RequestRow(
                 request_id=row["request_id"],
-                planned_ts=float(row["planned_ts"]),
-                sent_ts=_opt_float(row.get("sent_ts")),
-                latency_ms=_opt_float(row.get("latency_ms")),
+                planned_ts=planned,
+                sent_ts=sent,
+                latency_ms=latency,
                 status=row["status"],
                 client_id=row.get("client_id", ""),
+                visible_ts=visible_at(planned, sent, latency, row["status"], timeout_s),
             )
         )
-    rows.sort(key=lambda r: r.done_ts)
+    rows.sort(key=lambda r: r.visible_ts)
     return rows
 
 
@@ -300,8 +327,9 @@ def load_docker(path: Path) -> list[DockerRow]:
         DockerRow(
             ts=float(r["ts"]),
             container=r["container"],
-            cpu_pct=float(r["cpu_pct"]),
-            mem_bytes=float(r["mem_bytes"]),
+            state=r.get("state") or RUNNING,
+            cpu_pct=_opt_float(r.get("cpu_pct")),
+            mem_bytes=_opt_float(r.get("mem_bytes")),
             mem_limit_bytes=_opt_float(r.get("mem_limit_bytes")),
         )
         for r in csv.DictReader(io.StringIO(_read_text(path)))
@@ -322,6 +350,25 @@ def load_vmstat(path: Path) -> list[VmstatRow]:
 # Views
 
 
+@dataclass(frozen=True)
+class RunMeta:
+    """The only manifest fields a view uses."""
+
+    settle_end: float | None
+    loadgen_timeout_s: float
+
+
+def load_run_meta(run_dir: Path) -> RunMeta:
+    path = Path(run_dir) / MANIFEST_FILE
+    raw = json.loads(path.read_text()) if path.is_file() else {}
+    settle = (raw.get("phases") or {}).get("settle_end")
+    timeout = raw.get("loadgen_timeout_s")
+    return RunMeta(
+        settle_end=None if settle is None else float(settle),
+        loadgen_timeout_s=DEFAULT_LOADGEN_TIMEOUT_S if timeout is None else float(timeout),
+    )
+
+
 def load_incident_time(run_dir: Path) -> float:
     return parse_utc(json.loads((Path(run_dir) / INCIDENT_FILE).read_text())["incident_time"])
 
@@ -340,16 +387,17 @@ def load_view(run_dir: Path, kind: str, cut_s: float | None = DEFAULT_CUT_S) -> 
     if kind not in VIEWS:
         raise ValueError(f"view must be one of {VIEWS}")
     run_dir = Path(run_dir)
+    meta = load_run_meta(run_dir)
     spans = load_spans(run_dir / TRACES_FILE)
     series = load_series(run_dir)
-    requests = load_requests(run_dir / REQUESTS_FILE)
+    requests = load_requests(run_dir / REQUESTS_FILE, meta.loadgen_timeout_s)
     docker = vmstat = None
     if kind == FULL:
         docker = load_docker(run_dir / DOCKER_FILE)
         vmstat = load_vmstat(run_dir / VMSTAT_FILE)
     else:
         series = [s for s in series if is_app_series(s)]
-    end_candidates = [s.end for s in spans[-1:]] + [r.done_ts for r in requests[-1:]]
+    end_candidates = [s.end for s in spans[-1:]] + [r.visible_ts for r in requests[-1:]]
     end_candidates += [s.samples[-1][0] for s in series if s.samples]
     view = View(
         kind=kind,
@@ -359,6 +407,7 @@ def load_view(run_dir: Path, kind: str, cut_s: float | None = DEFAULT_CUT_S) -> 
         requests=tuple(requests),
         docker=None if docker is None else tuple(docker),
         vmstat=None if vmstat is None else tuple(vmstat),
+        settle_end=meta.settle_end,
     )
     if cut_s is not None:
         view = view.cut(min(view.end, load_incident_time(run_dir) + cut_s))

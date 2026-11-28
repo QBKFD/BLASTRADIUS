@@ -20,7 +20,7 @@ import statistics
 from collections import defaultdict
 from dataclasses import dataclass
 
-from blastradius.rca.recording import Series, Span, View
+from blastradius.rca.recording import RUNNING, Series, Span, View
 from blastradius.rca.topology import COMPONENTS, ENTRY, JOBS, client_target, container_component
 
 REQUESTS_TOTAL = "http_server_requests_total"
@@ -184,7 +184,7 @@ class Evidence:
             outcome = request_outcome(r.status)
             if outcome is not None:
                 dur = (r.latency_ms or 0.0) / 1000.0
-                events.append((r.done_ts, outcome, dur))
+                events.append((r.visible_ts, outcome, dur))
         if events:
             self.calls[ENTRY] = _Sorted(events + self.calls[ENTRY].events)
 
@@ -238,8 +238,13 @@ class Evidence:
         for d in self.view.docker:
             c = container_component(d.container)
             if c is not None:
-                frac = d.mem_bytes / d.mem_limit_bytes if d.mem_limit_bytes else None
-                rows[c].append((d.ts, d.cpu_pct, frac))
+                running = d.state == RUNNING
+                frac = (
+                    d.mem_bytes / d.mem_limit_bytes
+                    if running and d.mem_bytes is not None and d.mem_limit_bytes
+                    else None
+                )
+                rows[c].append((d.ts, d.cpu_pct if running else None, frac, running))
         self.docker_ts = sorted({d.ts for d in self.view.docker})
         self.docker = {c: _Sorted(v) for c, v in rows.items()}
 
@@ -326,9 +331,11 @@ class Evidence:
         if n_samples == 0:
             return
         rows = self.docker[c].window(t0, t1) if c in self.docker else []
-        out["d_present"] = len(rows) / n_samples
-        if rows:
-            out["d_cpu"] = statistics.fmean(r[1] for r in rows)
+        # Present = sampled and running; a stopped container has an exited row.
+        out["d_present"] = sum(1 for r in rows if r[3]) / n_samples
+        cpus = [r[1] for r in rows if r[1] is not None]
+        if cpus:
+            out["d_cpu"] = statistics.fmean(cpus)
             fracs = [r[2] for r in rows if r[2] is not None]
             if fracs:
                 out["d_mem_frac"] = max(fracs)
@@ -361,5 +368,6 @@ def _infer_scrape(series: tuple[Series, ...]) -> float:
 
 
 def baseline_window(incident: float, baseline_s: float, gap_s: float, start: float):
-    """[incident - gap - baseline, incident - gap), clipped at the view start."""
+    """[incident - gap - baseline, incident - gap), clipped at `start` (the view's
+    analysis start: data start, or the settle end when the manifest gives it)."""
     return max(start, incident - gap_s - baseline_s), incident - gap_s
