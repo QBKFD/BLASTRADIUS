@@ -725,3 +725,17 @@ used.
 - uv 0.11.28 (same version as the Dockerfile) installed for the `deploy` user in
   `~/.local/bin`; STAGE1.md server setup lists it and it was missing. Needed for
   the smoke test and the host-side scripts.
+
+### D-105 Host cleanup before measurements; loadgen output directory
+- Owner (Caddy and root login); proposed (output directory).
+- Found on 2026-11-28 during server housekeeping: a root console session between
+  20:18 and 20:24 CET had set `PermitRootLogin yes` and installed a second app
+  (Caddy on `*:80`, `/opt/coach-backend`, not running). The owner confirmed it was
+  theirs and chose: stop and disable Caddy, set `PermitRootLogin no` in
+  `/etc/ssh/sshd_config` and `/etc/ssh/sshd_config.d/10-hardening.conf` (backups
+  kept with suffix `.bak-20261128`). coach-backend files stay. Afterwards
+  `ss -tlnp` lists only sshd on 22 and the 127.0.0.1 Docker ports.
+- `out/loadgen/` (the loadgen container's `/out`) had been created by Docker as
+  root with mode 755, so the container (uid 10001) could not write to it.
+  `scripts/setup-runtime.sh` now creates it with mode 1777 and refuses to run if
+  `out/` belongs to another user.

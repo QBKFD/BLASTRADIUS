@@ -4,6 +4,8 @@
 #
 #   scripts/setup-runtime.sh
 #
+# Also creates out/loadgen/ for the load generator log (D-105).
+#
 # Creates runtime/checker/ owned by the current user and copies
 # deploy/checker/policy.yaml into it. The checker container mounts that
 # directory read-only; the injector replaces the file in it for fault F6.
@@ -33,6 +35,19 @@ done
 
 mkdir -p "$dir"
 chmod 755 "$repo_root/runtime" "$dir"
+
+# Load generator output, mounted at /out in the loadgen container. The container
+# runs as uid 10001, so the directory is world-writable with the sticky bit (D-105).
+for path in "$repo_root/out" "$repo_root/out/loadgen"; do
+    if [[ -e "$path" && ! -O "$path" ]]; then
+        echo "error: $path exists but is owned by $(stat -c %U "$path" 2>/dev/null || stat -f %Su "$path")," >&2
+        echo "       not by $(id -un). Fix once with:" >&2
+        echo "       sudo chown -R $(id -un):$(id -gn) $repo_root/out" >&2
+        exit 1
+    fi
+done
+mkdir -p "$repo_root/out/loadgen"
+chmod 1777 "$repo_root/out/loadgen"
 
 # Atomic replace, the same way the injector swaps the policy.
 tmp="$(mktemp "$dir/.policy-XXXXXX")"
