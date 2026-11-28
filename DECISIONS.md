@@ -701,7 +701,10 @@ used.
 - All three sessions use load seed 100, so the request schedule is the same and
   differences between sessions come from the host.
 - Sessions 2 and 3 are started by transient systemd timers about 6 and 12 hours
-  after session 1.
+  after session 1. Amended by the owner's night plan (2026-11-29): 05:00 and 11:00
+  Europe/Warsaw (about 5.2 and 11.2 hours after session 1), each holding
+  `flock ~/blastradius.lock` (waits up to 30 min). Sessions 2 and 3 run with
+  toxiproxy at 128m (D-108).
 
 ### D-103 Redis timeout rule for the baseline check
 - Owner (brief of 2026-11-28). The brief referred to this rule as already logged;
