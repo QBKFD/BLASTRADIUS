@@ -22,7 +22,7 @@ PLAN_LIMITS = {  # PLAN.md resource table
     "checker": ("256m", 1.0),
     "mock_llm": ("256m", 0.5),
     "redis": ("128m", 0.5),
-    "toxiproxy": ("64m", 0.5),
+    "toxiproxy": ("128m", 0.5),  # D-108
     "jaeger": ("768m", 1.0),
     "prometheus": ("512m", 0.5),
     "loadgen": ("256m", 0.5),
@@ -39,7 +39,7 @@ def test_services_and_limits_match_plan() -> None:
     for name, (mem, cpus) in PLAN_LIMITS.items():
         assert SERVICES[name]["mem_limit"] == mem, name
         assert SERVICES[name]["cpus"] == cpus, name
-    assert sum(_mb(s["mem_limit"]) for s in SERVICES.values()) == 2496
+    assert sum(_mb(s["mem_limit"]) for s in SERVICES.values()) == 2560
     assert sum(_mb(s["mem_limit"]) for s in SERVICES.values()) < 3 * 1024
 
 

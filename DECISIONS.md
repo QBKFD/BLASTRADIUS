@@ -816,3 +816,18 @@ RCA result exists at this point.
   256, prometheus 126.5 of 512, jaeger 177.0 of 768. No container restarted or was
   OOM-killed. The toxiproxy figure is reported for the owner; its limit is not
   changed here (STAGE1.md step 13).
+
+### D-108 Toxiproxy mem_limit 64m -> 128m
+- 2026-11-29, after results (baseline session 1 memory), proposed during the
+  unattended night run; needs owner review.
+- Session 1 (40 rps): toxiproxy docker stats mean 56.5 MiB, peak 61.1 MiB; cgroup
+  `memory.peak` 61.9 MiB of 64 MiB (96.7%). The capacity test showed the same peak
+  at 80 rps. cgroup `memory.events` showed `max 0` and `oom_kill 0`, so the limit
+  was never reached and did not cause reclaim during session 1.
+- About 3% headroom leaves an OOM kill of an infrastructure container possible in
+  fault runs, which would invalidate the run. Conservative option chosen: raise the
+  limit to 128m before baseline sessions 2 and 3. Because the limit was never
+  reached in session 1, raising it changes nothing that session 1 measured; it only
+  removes the OOM risk. Total `mem_limit` 2560m, still under 3 GB.
+- Alternative not taken: keep 64m until the owner decides. Rejected because an OOM
+  kill during sessions 2 or 3 or a debug run would lose that run.

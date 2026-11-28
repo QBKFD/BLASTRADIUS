@@ -108,7 +108,8 @@ mock_llm.
 Admin endpoints use a separate port per service, bound to 127.0.0.1, not traced, not
 in metrics, not routed through Toxiproxy.
 
-Planned resource limits (revised after the stage 1 measurement):
+Planned resource limits (revised after the stage 1 measurement; toxiproxy raised to
+128m by D-108):
 
 | Container  | mem_limit | cpus |
 |------------|-----------|------|
@@ -116,11 +117,11 @@ Planned resource limits (revised after the stage 1 measurement):
 | checker    | 256m      | 1.0  |
 | mock_llm   | 256m      | 0.5  |
 | redis      | 128m      | 0.5  |
-| toxiproxy  | 64m       | 0.5  |
+| toxiproxy  | 128m      | 0.5  |
 | jaeger     | 768m      | 1.0  |
 | prometheus | 512m      | 0.5  |
 | loadgen    | 256m      | 0.5  |
-| **total**  | **2496m** |      |
+| **total**  | **2560m** |      |
 
 `cpus` values are caps, not reservations; their sum may exceed 4.
 

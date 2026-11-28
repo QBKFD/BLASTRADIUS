@@ -2,7 +2,7 @@
 #   docker compose -f deploy/compose.yaml up -d
 # Not run yet (stage 1, step 9 on the server).
 # Every published port is bound to 127.0.0.1 (D-004, D-077). Restart policy "no"
-# everywhere (D-082). mem_limit on every container, total 2496m (PLAN.md).
+# everywhere (D-082). mem_limit on every container, total 2560m (PLAN.md, D-108).
 name: blastradius
 
 x-app: &app
@@ -94,7 +94,7 @@ services:
       - "127.0.0.1:8474:8474"
       - "127.0.0.1:18080:18080"
     restart: "no"
-    mem_limit: 64m
+    mem_limit: 128m  # D-108: was 64m, peaked at 96.7% in baseline session 1
     cpus: 0.5
 
   jaeger:
