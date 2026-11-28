@@ -739,3 +739,42 @@ used.
   root with mode 755, so the container (uid 10001) could not write to it.
   `scripts/setup-runtime.sh` now creates it with mode 1777 and refuses to run if
   `out/` belongs to another user.
+
+## Stage 1 server measurements, results
+
+Entries below are after results (calibration, capacity and noise measurements). No
+RCA result exists at this point.
+
+### D-106 Checker cpu_iterations = 4000
+- 2026-11-28, after results (calibration), owner rule D-101 applied as written.
+- Sweep run on the server at 22:35 UTC with no other load; output in
+  `out/calibration/20261128T223556Z/` on the server (not committed).
+- Server-side `POST /classify` span duration, 300 measured requests per candidate
+  after 50 warm-up, all 350 answered 200:
+
+  | cpu_iterations | median ms | p95 ms | max ms | in-process cpu_work median ms |
+  |----------------|-----------|--------|--------|-------------------------------|
+  | 500            | 1.067     | 1.783  | 3.824  | 0.411                         |
+  | 1000           | 1.574     | 2.511  | 14.812 | 0.890                         |
+  | 1500           | 2.162     | 3.214  | 13.400 | 1.407                         |
+  | 2000           | 2.676     | 4.150  | 14.582 | 1.858                         |
+  | 2500           | 3.285     | 5.572  | 14.787 | 2.262                         |
+  | 3000           | 3.891     | 5.699  | 21.475 | 2.807                         |
+  | 3500           | 4.210     | 5.810  | 21.419 | 3.634                         |
+  | 4000           | 5.060     | 7.047  | 11.002 | 4.294                         |
+  | 5000           | 5.825     | 8.010  | 18.203 | 4.752                         |
+  | 6000           | 6.484     | 8.833  | 19.522 | 6.168                         |
+  | 8000           | 9.668     | 14.345 | 61.266 | 7.979                         |
+
+- Chosen: 4000 (median 5.060 ms, 0.060 ms from the target; next closest 5000 at
+  0.825 ms and 3500 at 0.790 ms). Neither stop condition applied.
+- CPU steal (`vmstat 1`) over the whole sweep: 163 samples, mean 0.037%, max 1%.
+  Each candidate's request window lasted only 0.4 to 3.4 s (1 to 5 samples), all
+  with steal 0.
+- Server-side time is 0.4 to 1.7 ms above the in-process CPU work (FastAPI,
+  validation, tracing). The medians are not exactly linear in the iteration count
+  (for example 3500 to 4000 adds 0.85 ms, 4000 to 5000 adds 0.77 ms); the
+  measurement noise is of that order.
+- Compose default `CHECKER_CPU_ITERATIONS` set to 4000. With one request at a
+  time (D-085) the checker ceiling is about 1000 / 5.06, so about 200 requests per
+  second.
