@@ -778,3 +778,41 @@ RCA result exists at this point.
 - Compose default `CHECKER_CPU_ITERATIONS` set to 4000. With one request at a
   time (D-085) the checker ceiling is about 1000 / 5.06, so about 200 requests per
   second.
+
+### D-107 Capacity result and experiment load rate: 40 requests per second
+- 2026-11-28, after results (capacity measurement), owner rules D-079 and D-083
+  applied as written. Fulfils the logging requirement of D-083.
+- Run on the server at 22:40 UTC, checker at 4000 iterations, no other load;
+  output in `out/capacity/20261128T224004Z/` on the server (not committed).
+  Latency at the load generator, through Toxiproxy (D-095).
+
+  | Step rps | Requests | p95 ms  | 5xx or unanswered | Unanswered | Lag p99 ms | Saturated by |
+  |----------|----------|---------|-------------------|------------|------------|--------------|
+  | 5        | 318      | 757.1   | 0.000             | 0          | 3.5        | none |
+  | 10       | 578      | 674.9   | 0.000             | 0          | 2.3        | none |
+  | 20       | 1226     | 668.7   | 0.000             | 0          | 3.6        | none |
+  | 40       | 2358     | 714.0   | 0.0038 (9)        | 0          | 3.3        | none |
+  | 80       | 4868     | 31999.1 | 0.518             | 2229       | 686.5      | p95, 5xx, lag |
+
+- Saturation rate 80 rps (lowest saturated step); load rate = 50% rounded down =
+  **40 requests per second**.
+- The grid has no step between 40 and 80, so the true saturation point is
+  somewhere above 40 and at most 80. The load rate is 50% of the step rate, but it
+  is also the highest step that did not saturate, so the real headroom is unknown
+  and may be small.
+- The 9 errors at 40 rps are gateway 503s from the Redis step: the Redis client
+  span took 57 to 103 ms (limit 50 ms), in two bursts of several requests at once,
+  which points to stalls in the gateway process rather than slow Redis. 9 / 2358
+  is above the 0.1% of D-103 for a baseline session.
+- At 80 rps the gateway reached its CPU cap (docker stats max 101% of 1.0 CPU) and
+  the load generator ran at its cap (mean 47% of 0.5 CPU, lag p99 686 ms). CPU
+  steal was 0 in every step; host idle mean fell from 87.6% at 5 rps to 61.0% at
+  80 rps.
+- The 5 rps p95 (757 ms, 318 requests) is higher than at 10 and 20 rps; the
+  doubling threshold (1514 ms) rests on that small step.
+- Peak memory (cgroup `memory.peak`, since container start, includes page cache)
+  against `mem_limit`: toxiproxy 61.8 of 64 MiB (96.5%), redis 48.0 of 128,
+  gateway 80.8 of 256, checker 64.9 of 256, mock_llm 64.6 of 256, loadgen 58.8 of
+  256, prometheus 126.5 of 512, jaeger 177.0 of 768. No container restarted or was
+  OOM-killed. The toxiproxy figure is reported for the owner; its limit is not
+  changed here (STAGE1.md step 13).
