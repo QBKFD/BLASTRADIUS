@@ -18,6 +18,9 @@ services:
   gateway:
     <<: *app
     command: ["python", "-m", "blastradius.gateway"]
+    environment:
+      <<: *app-env
+      GATEWAY_REDIS_TIMEOUT_S: "0.2"  # 50 ms -> 200 ms by rule D-103 after session 2 (D-117)
     mem_limit: 256m
     cpus: 1.0
     healthcheck: &http-health

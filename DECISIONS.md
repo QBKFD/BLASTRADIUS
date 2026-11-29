@@ -927,3 +927,18 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   monitors exactly once on any error and logs "run aborted" in injector.log. An
   error still stops the batch.
 - The F4 run r_20a3604c603f4ab5 is incomplete and is repeated.
+
+### D-117 Gateway Redis timeout 50 ms -> 200 ms (rule D-103 applied)
+- 2026-11-29, after results (baseline session 2); owner rule D-103 applied as
+  written.
+- Session 2 (05:00 Warsaw, 40 rps, seed 100, `out/baseline/20261129T040000Z-session-2`
+  on the server): 42 Redis-step 503s of 23763 scored requests = 0.177%, above the
+  0.1% limit. Every other check passed (trace completeness 1.00000, loadgen lag
+  p99 3.84 ms, total memory peak 910.7 MiB, steal mean 0.005%, no restarts).
+- `GATEWAY_REDIS_TIMEOUT_S=0.2` set for the gateway in compose.yaml; only the
+  gateway container is recreated. Session 2 is run again (label session-2b).
+- Session 1 (0.088%, pass) ran at 50 ms; session 2b, session 3 and every later run
+  use 200 ms. The debug runs made before this change (F1, F2, F3) used 50 ms.
+- The rule was written for the baseline. The debug runs also showed Redis-step
+  503s at 50 ms in normal operation (F1 baseline window 0.35%, F3 fault window
+  13.8% under gateway CPU saturation).

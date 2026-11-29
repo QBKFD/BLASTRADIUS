@@ -112,3 +112,7 @@ def test_app_services_export_traces_to_jaeger() -> None:
     for name in ("gateway", "checker", "mock_llm"):
         env = SERVICES[name]["environment"]
         assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://jaeger:4318", name
+
+
+def test_gateway_redis_timeout_raised_by_rule_d103() -> None:
+    assert SERVICES["gateway"]["environment"]["GATEWAY_REDIS_TIMEOUT_S"] == "0.2"
