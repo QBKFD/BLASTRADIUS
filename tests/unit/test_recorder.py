@@ -199,3 +199,23 @@ def test_config_hashes(tmp_path: Path) -> None:
     (tmp_path / "deploy" / "compose.yaml").write_text("x")
     hashes = recorder.config_hashes(tmp_path)
     assert hashes["deploy/compose.yaml"] is not None and hashes["uv.lock"] is None
+
+
+def test_monitor_ps_and_cgroup_parsing(tmp_path: Path) -> None:
+    from blastradius.experiment.monitors import parse_ps, read_cgroup
+
+    lines, ids = parse_ps(
+        ["blastradius-gateway-1\trunning\tabc", "blastradius-redis-1\texited\tdef"]
+    )
+    assert lines == ["blastradius-gateway-1\trunning", "blastradius-redis-1\texited"]
+    assert ids == {"blastradius-gateway-1": "abc"}
+    scope = tmp_path / "docker-abc.scope"
+    scope.mkdir()
+    (scope / "cpu.stat").write_text(
+        "usage_usec 10\nnr_periods 100\nnr_throttled 7\nthrottled_usec 350000\n"
+    )
+    (scope / "memory.events").write_text("low 0\nmax 2\noom 1\noom_kill 1\n")
+    assert read_cgroup("abc", tmp_path) == {
+        "nr_periods": 100, "nr_throttled": 7, "throttled_usec": 350000, "oom_kill": 1,
+    }  # fmt: skip
+    assert read_cgroup("missing", tmp_path) is None
