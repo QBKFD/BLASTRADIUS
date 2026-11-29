@@ -841,3 +841,56 @@ RCA result exists at this point.
   128m. The gateway and loadgen containers were also restarted (not recreated) to
   drop pooled connections to the old proxy; the owner's instruction was to
   recreate toxiproxy only. Stack healthy afterwards, smoke test passed.
+
+## Stage 2 code (proposed)
+
+All entries below: 2026-11-29, before results (no fault run has been made),
+proposed during the unattended night run (NIGHT_PLAN.md task 3).
+
+### D-109 Per-run load generator seed
+- Each run's load seed is the first 4 bytes of SHA-256 over
+  ("load", schedule seed, run index). Order, load seeds and baseline jitter depend
+  only on the schedule seed and the run counts; run IDs are random (D-032).
+
+### D-110 F3 rate limit R = 11.4 requests per second
+- FAULTS.md F3: R is 30% of the normal mock_llm request rate. At the load rate of
+  40 rps (D-107) and 5% blocked prompts (D-092), mock_llm gets about 38 rps, so
+  R = 0.3 x 38 = 11.4 rps. Derived from the rule, not from a measured mock_llm
+  rate; the debug runs show the measured rate and R stays until the owner reviews.
+
+### D-111 Debug runs are kept apart
+- Debug runs are written to `recordings/debug/<run_id>/`, with `"label": "debug"`
+  in the manifest, and are never used for tuning or results (NIGHT_PLAN task 4).
+  The runner refuses `--label dev` and `--label test` until the owner reviews
+  stage 2.
+
+### D-112 Recorder follows RECORDING_FORMAT.md (rca-methods, R-26)
+- Files, columns and timestamps as that file specifies. Traces: trace IDs listed
+  per service over 10 s windows (split in half while a window returns the
+  1,000-trace limit), each trace fetched once by ID, one per line. Metrics: instant
+  queries with a range selector over consecutive windows of up to 300 s, raw
+  samples, a list of responses.
+- Recording window: from the first planned request to when the load generator
+  finished. The load generator is sized for a revert of up to 30 s, so the
+  recovery after the confirmed revert is at least 60 s unless the revert is
+  slower; then `run.recovery_truncated` is true.
+- The manifest has the specified fields plus `label`, `run` (host timing),
+  `reset`, `loadgen` (summary), `export` and `checks`. A guard refuses to write a
+  manifest that contains a fault key or the run's fault ID, name or type.
+- Monitor output (vmstat.txt, raw docker stats, memory peaks) goes to
+  `recordings/<label>/.raw/<run_id>/`, outside the run directory.
+- A run counts as ok when injection was confirmed, every container is running and
+  healthy afterwards, the recovery was not truncated, and no flag is set.
+
+### D-113 Run monitors record stopped containers
+- `docker stats --no-stream` lists only running containers. The run monitor also
+  runs `docker ps -a` for the compose project each sample and writes a row with the
+  state and empty values for each stopped container. hostmon.py is unchanged
+  (baseline sessions 2 and 3 use it).
+
+### D-114 Reset before every run
+- Start any stopped container and wait up to 90 s for all to be running and
+  healthy; mock_llm fault mode `none`; `pkill stress-ng` in the checker (exit 1, no
+  match, is normal); normal checker policy installed, reloaded and its hash read
+  back; Redis `FLUSHALL`; every Toxiproxy toxic removed and every proxy enabled. A
+  failure stops the run before load starts.
