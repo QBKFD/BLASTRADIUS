@@ -123,20 +123,58 @@ under the lock, which restarts Jaeger first.
     each; the scorer ran (8 fault + 1 control, none excluded).
   - So it runs end to end. No accuracy was looked at and nothing was tuned.
 
+## Update: owner review 6 (15:20 to 15:50)
+
+- **D-112 and D-113** printed in full in the conversation; still waiting for you.
+  No dev recording has started.
+- **D-158 timed-out client spans.** Cause confirmed in the OpenTelemetry API: it
+  records only Exception subclasses, and a call cancelled from outside raises
+  CancelledError (a BaseException), so the span ended UNSET. This hit the
+  gateway's Redis call (asyncio.wait_for). httpx calls were already fine: httpx's
+  own timeouts raise ReadTimeout, recorded as ERROR. Fix: `call_with_timeout` plus
+  a span processor that registers client spans started inside it (the async redis
+  pipeline wrapper calls no request hook); on timeout the open spans get status
+  ERROR, `error.type = "timeout"` and a TimeoutError event. Redis socket timeouts
+  are 1.5 x the 200 ms limit so the limit always decides. 5 tests against the real
+  redis and httpx instrumentation. App image rebuilt; all four app containers run
+  it (sha256:0f918deb...).
+- **F2 rerun** r_9eab16a80b193163: 3659 of 3659 Redis spans in the fault window
+  carry an error (2252 timeout at 201 ms during the stall, 1407 ConnectionError at
+  6 ms). Before: 2159 of 3641 without error. All 11 checks pass.
+- **F5 rerun** r_50937f4fb8a5ea49: 3567 of 3567 checker spans carry an error
+  (httpx.ReadTimeout at about 1 s; the stall covered the whole window). New: the
+  stall outlasted the fault. One dial hung 134.5 s, 13.7 s past the revert, and
+  calls kept timing out until about 64 s after the revert, so the recovery check
+  fails (200 share 53% vs 96%). The methods' views end at incident time + 120 s, so
+  their evidence is unaffected; documented in FAULTS.md.
+- **FAULTS.md:** the stale-DNS stall documented under F2 and F5 (what, why, race,
+  same recordings for every method, can outlast the fault); F2 and F5 gateway
+  symptoms updated; F4 expected symptoms now median about 1.3x, p95 about 6x.
+- **D-159:** PLAN.md: limits total at most 4 GB (now 3456m); every manifest
+  reports per-container and total peak memory (557.0 and 591.8 MiB in the two
+  reruns).
+- **D-160:** the scored fault window starts at inject_issued_at; the hold still
+  counts from inject_confirmed_at; the scorer's Truth carries both. No current
+  score uses a time window, so no number changes.
+- **D-161:** session A ran before D-158; B (18:00) and C (07:00) run after it.
+
+### Proposed (not done): pre-run proxy check
+A stall that outlasts a run would leak into the next run's settle phase and
+baseline. The reset could probe each Toxiproxy proxy (connect, send, expect an
+answer within 1 s) and wait, or fail the run, until all answer. This adds a step
+to the harness, so it waits for you.
+
 ## NEEDS JAKUB
 
 1. D-112 and D-113 (what the recordings hold; recording window and manifest
-   extras; stopped-container rows in docker_stats.csv).
-2. F2 and F5 toxiproxy stall (above): choose a fix or keep it.
-3. F4 symptom size (above): keep FAULTS.md's "about 3 times", or reword it.
-4. D-119: the sum of mem_limit values is now 3456m, above "whole stack under
-   ~3 GB" if that means limits; measured peak use is 0.78 to 0.91 GB.
-5. D-120: the scored fault window in FAULTS.md still starts at the confirmation,
-   and the 120 s hold still counts from it; only the incident time moved.
-6. CLAUDE.md was created for the shared-server rule (D-157); the Coach domain is
+   extras; stopped-container rows in docker_stats.csv). Blocks the dev recordings.
+2. Decided (owner review 6): F2/F5 kept as injected, stall documented, D-158
+   instrumentation fix; F4 symptoms revised; memory rule D-159; fault window D-160.
+3. New: the pre-run proxy check proposed above (the stall can outlast a fault).
+4. CLAUDE.md was created for the shared-server rule (D-157); the Coach domain is
    left out because this repository is public.
 
 ## What's next
 
-Stopped here as asked. Next would be your decisions on items 1 to 3, then one
-debug run each for F2 and F5 if the injection changes, then the dev recordings.
+Stopped here as asked. Next: your decision on D-112 and D-113 (and on the proposed
+proxy check), then the dev recordings.

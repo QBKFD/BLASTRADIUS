@@ -135,6 +135,12 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
   the stall is part of what the recordings show, and every method sees the same
   recordings. With D-158 the timed-out calls carry status ERROR and `error.type =
   "timeout"`.
+  The stall can outlast the fault: in the F5 rerun r_50937f4fb8a5ea49 the stuck
+  dial lasted 134.5 s ("connection timed out"), 13.7 s past the revert, and the
+  queued connections kept new calls timing out until about 64 s after the revert,
+  so that run's recovery is contaminated. The methods' views end at incident time
+  + 120 s, so their evidence is not affected; a stall that outlasted a run would
+  reach the next run's settle phase (see DAY_REPORT.md for a proposed check).
 - **View note:** in the app-only view there is no Redis exporter and no container
   data, and no metric reports the gateway's Redis errors (D-069). A method that uses
   only metrics cannot name Redis for F2 in that view; it sees gateway 503s and traffic
@@ -220,7 +226,8 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
   (recorded as ERROR by the httpx instrumentation). It is a race; the 08:58 F5
   debug run at 40 rps failed fast throughout. The fault is still injected by
   killing the container (owner, 2026-11-29), and every method sees the same
-  recordings.
+  recordings. The stall can outlast the fault (134.5 s in rerun
+  r_50937f4fb8a5ea49; see F2).
 
 ## F6 checker_bad_config (silent/misleading)
 

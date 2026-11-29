@@ -1507,6 +1507,10 @@ All entries below: 2026-11-29, owner, before any dev recording.
   documented in FAULTS.md under F2 and F5 as known harness behaviour (what
   happens, why, that it is a race, and that every method sees the same
   recordings).
+- Seen after this decision, in the F5 rerun r_50937f4fb8a5ea49: the stall can
+  outlast the fault (one dial hung 134.5 s, ending 13.7 s after the revert; calls
+  kept timing out until about 64 s after the revert). Added to the FAULTS.md
+  note. No harness change made; a pre-run proxy check is proposed to the owner.
 - F4's expected symptoms in FAULTS.md now say: checker span median about 1.3
   times, p95 about 6 times (revised after debug run r_a7d0fb858bb3f6ce). The fault
   is unchanged.
