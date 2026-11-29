@@ -295,3 +295,44 @@ All entries below: 2026-11-29, before results. Source noted per entry.
   must not hold any fault field; a test checks the synthetic one.
 - The loader still tolerates the R-08 variants (bare `resourceSpans` lines, enum
   names, duplicate spans) and a single metrics response instead of a list.
+
+### R-27 Scorer definitions
+- Proposed (follows PLAN.md "Planned metrics" and D-052).
+- Per run: top-1 and top-3 component use the distinct components in rank order
+  (`Diagnosis.components()`); top-1 and top-3 pair use the candidate list as
+  ranked. A control's truth is (none, none).
+- The four accuracies are computed over fault runs only. Controls get two numbers:
+  share with top-1 "none" and the false alarm rate (top-1 not "none"), both with
+  Wilson CIs.
+- Per-fault tables (all four metrics in `results`, top-1 component in the
+  markdown) for both views; descriptive.
+- Primary comparison: full view, fault runs pooled, top-1 component, exact
+  two-sided McNemar of each family method against the rule baseline, Holm at
+  alpha 0.05, and a paired bootstrap 95% percentile CI of the accuracy difference
+  (10,000 resamples, seed 0 by default).
+- Family default: every scored method except the baseline and `random`; the
+  frozen list is passed explicitly at the freeze.
+- Random-guess baselines printed as in PLAN.md: 0.20, 0.60, 1/33, 3/33.
+- Not built yet: evidence-window table (accuracy per cut), time to diagnosis per
+  run, LLM cost tables, steal sensitivity analysis. `diagnose_runs` already takes
+  `cut_s` and records compute time per diagnosis (median and p95 reported).
+
+### R-28 Failures, exclusions and missing diagnoses
+- Proposed.
+- A method that raises on a run gets a wrong diagnosis on every metric; the error
+  is kept and failures are counted per method and view (same rule as D-061 for
+  LLM answers).
+- Runs with `injection_verified` false are dropped before scoring and listed.
+- A family method or the baseline missing any fault run in the full view stops the
+  evaluation with an error instead of testing on fewer runs (PLAN.md: the family is
+  methods scored on all fault runs). Two diagnoses for the same run, method and
+  view are an error.
+
+### R-29 Seeded random baseline
+- Proposed (PLAN.md stage 3 lists it).
+- Shuffles the five candidate components (including "none") and gives each a
+  uniformly random fault type out of the eight; seeded by a seed and the incident
+  time only. Expected top-1 and top-3 component accuracy 0.20 and 0.60. Its
+  expected pair top-1 accuracy on a fault run is 1/5 x 1/8 = 1/40, not the 1/33
+  PLAN.md prints (uniform over 33 pairs). The printed 1/33 and 3/33 stay as the
+  reference lines. Not in the primary family.
