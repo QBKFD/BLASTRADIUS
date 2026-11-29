@@ -1402,3 +1402,27 @@ All entries below: 2026-11-29, before results. Source noted per entry.
   built yet.
 - `LLMResponse` gained a `text` field (joined text blocks); `AnthropicBackend`
   fills it. Amends D-127.
+
+## After the merge, 2026-11-29
+
+### D-155 Load rate 30 rps (rule D-121 applied)
+- 2026-11-29, after results (D-121 headroom runs); owner rule applied as written.
+- Candidate 30 rps, D-119 limits, Redis timeout 200 ms, seed 905:
+  - F3 (R 8.55 rps) r_4325a2c5d20e76d1: no OOM kill or restart; gateway throttled
+    5.9 s of 120.8 s = 4.85% of the fault window (throttled CFS periods 9.86%);
+    loadgen lag p99 3.91 ms; trace completeness 1.0. Pass.
+  - F4 r_9e9e545b5502313e: no OOM kill or restart; gateway throttled 2.7 s of
+    120.9 s = 2.25% (periods 6.04%); lag p99 4.47 ms; trace completeness 1.0. Pass.
+- 30 rps is the highest candidate and passes, so 20 rps was not run. 30 rps
+  replaces 40 rps (D-107) for every later run and baseline session. F3's R at
+  30 rps: 8.55 rps (D-110 rule).
+- Note: the throttled-periods share for F3 (9.86%) is close to 10%; the rule uses
+  throttled time (4.85%).
+
+### D-156 Baseline sessions 1, 2, 2b and 3 superseded
+- Owner. They ran at 40 rps (and sessions 1 and 2 at the 50 ms Redis timeout).
+  Their files stay in `out/baseline/` on the server, each with a SUPERSEDED.txt;
+  their numbers stay in this log (D-107, D-117) and the night report.
+- New sessions at 30 rps and 200 ms: A (2026-11-29, about 13:45), B (about 18:00),
+  C (2026-11-30, about 07:00), each through `scripts/baseline-session.sh` under the
+  server lock: Jaeger restart, then the D-102 collector.
