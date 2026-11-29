@@ -58,10 +58,22 @@ class Truth:
     component: str
     fault_type: str
     verified: bool
+    # Scored fault window (D-160): from the injector issuing the command to the
+    # injector issuing the revert. The confirmation time is kept beside it; the
+    # 120 s hold counts from the confirmation. None when the record lacks a time.
+    fault_window_start: float | None = None
+    fault_window_end: float | None = None
+    inject_confirmed: float | None = None
 
     @property
     def is_control(self) -> bool:
         return self.fault_id == CONTROL
+
+
+def _iso(value: str | None) -> float | None:
+    from blastradius.rca.recording import parse_utc
+
+    return None if not value else parse_utc(value)
 
 
 def truth_from_ground_truth(gt: dict) -> Truth:
@@ -71,6 +83,9 @@ def truth_from_ground_truth(gt: dict) -> Truth:
         component=gt["component"],
         fault_type=gt["fault_type"],
         verified=bool(gt["injection_verified"]),
+        fault_window_start=_iso(gt.get("inject_issued_at")),
+        fault_window_end=_iso(gt.get("revert_issued_at")),
+        inject_confirmed=_iso(gt.get("inject_confirmed_at")),
     )
 
 

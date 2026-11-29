@@ -115,3 +115,8 @@ def test_app_services_export_traces_to_jaeger() -> None:
 
 def test_gateway_redis_timeout_raised_by_rule_d103() -> None:
     assert SERVICES["gateway"]["environment"]["GATEWAY_REDIS_TIMEOUT_S"] == "0.2"
+
+
+def test_sum_of_memory_limits_at_most_4_gb() -> None:
+    """D-159: limits total at most 4 GB; actual peak is reported per run."""
+    assert sum(_mb(s["mem_limit"]) for s in SERVICES.values()) <= 4 * 1024

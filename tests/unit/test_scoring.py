@@ -201,3 +201,20 @@ def test_duplicate_diagnoses_are_rejected(scored) -> None:
     records, truths = scored
     with pytest.raises(ValueError, match="two diagnoses"):
         scoring.evaluate([*records, records[0]], truths)
+
+
+def test_truth_carries_the_fault_window_from_issue() -> None:
+    from blastradius.eval.scoring import truth_from_ground_truth
+
+    gt = {
+        "run_id": "r_1", "fault_id": "F2", "component": "redis", "fault_type": "unavailable",
+        "injection_verified": True,
+        "inject_issued_at": "2027-01-01T00:02:30.000000Z",
+        "inject_confirmed_at": "2027-01-01T00:02:31.080000Z",
+        "revert_issued_at": "2027-01-01T00:04:31.180000Z",
+    }  # fmt: skip
+    t = truth_from_ground_truth(gt)
+    assert t.fault_window_start == 1798761750.0  # issue, not confirmation (D-160)
+    assert t.fault_window_end == 1798761871.18
+    assert t.inject_confirmed == pytest.approx(1798761751.08)
+    assert truth_from_ground_truth({**gt, "inject_confirmed_at": None}).inject_confirmed is None

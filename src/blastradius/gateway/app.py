@@ -22,10 +22,11 @@ from redis.exceptions import RedisError
 from blastradius.common import REQUEST_ID_HEADER
 from blastradius.common.env import env_float, env_int, env_opt_str, env_str
 from blastradius.common.metrics import ServiceMetrics, install_healthz, install_metrics
-from blastradius.common.telemetry import instrument_fastapi
+from blastradius.common.telemetry import call_with_timeout, instrument_fastapi
 from blastradius.gateway.retry import backoff_s
 
 SERVICE = "gateway"
+REDIS_SOCKET_TIMEOUT_FACTOR = 1.5
 RATE_LIMIT_KEY_TTL_S = 120
 
 
@@ -88,8 +89,10 @@ def make_redis(settings: GatewaySettings) -> Any:
     return aioredis.Redis(
         host=settings.redis_host,
         port=settings.redis_port,
-        socket_timeout=settings.redis_timeout_s,
-        socket_connect_timeout=settings.redis_timeout_s,
+        # Socket timeouts sit above the call limit, so call_with_timeout always
+        # decides and marks the span (D-158); the limit itself is redis_timeout_s.
+        socket_timeout=settings.redis_timeout_s * REDIS_SOCKET_TIMEOUT_FACTOR,
+        socket_connect_timeout=settings.redis_timeout_s * REDIS_SOCKET_TIMEOUT_FACTOR,
         retry=Retry(NoBackoff(), 0),
         retry_on_timeout=False,
     )
@@ -144,7 +147,7 @@ def create_app(
                 count, _ = await pipe.execute()
             return int(count)
 
-        return await asyncio.wait_for(run(), timeout=settings.redis_timeout_s)
+        return await call_with_timeout(run, settings.redis_timeout_s)
 
     async def check(prompt: str, request_id: str) -> bool:
         """True if allowed. Any checker failure counts as blocked (fail closed)."""

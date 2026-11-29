@@ -448,3 +448,27 @@ async def test_run_one_stops_monitors_once_on_error(tmp_path: Path) -> None:
         await runner.run_one(run, tmp_path / "rec", deps)
     assert stops == [1]
     assert "run aborted" in (tmp_path / "rec" / run.run_id / "injector.log").read_text()
+
+
+def test_memory_peaks_from_docker_stats(tmp_path: Path) -> None:
+    path = tmp_path / "docker_stats.csv"
+    path.write_text(
+        "ts,container,state,cpu_pct,mem_bytes,mem_limit_bytes\n"
+        f"1.000,blastradius-gateway-1,running,10.00,{100 * 2**20},{256 * 2**20}\n"
+        f"1.000,blastradius-redis-1,running,1.00,{20 * 2**20},{128 * 2**20}\n"
+        "3.000,blastradius-redis-1,exited,,,\n"
+        f"3.000,blastradius-gateway-1,running,12.00,{150 * 2**20},{256 * 2**20}\n"
+    )
+    out = runner.memory_peaks(path)
+    assert out["memory_peak_mib"] == {"blastradius-gateway-1": 150.0, "blastradius-redis-1": 20.0}
+    assert out["memory_total_peak_mib"] == 150.0  # sample at 3.0 s: 150 + nothing for redis
+
+
+def test_run_manifest_reports_memory_peaks(tmp_path: Path) -> None:
+    import asyncio
+
+    deps, _, _ = _deps(tmp_path)
+    (run,) = sched.fixed_order(5, ["control"], "debug")
+    result = asyncio.run(runner.run_one(run, tmp_path / "rec", deps))
+    checks = json.loads((result.run_dir / "manifest.json").read_text())["checks"]
+    assert "memory_peak_mib" in checks and "memory_total_peak_mib" in checks

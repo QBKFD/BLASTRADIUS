@@ -69,7 +69,9 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
 }
 ```
 
-- Scored fault window: `[inject_confirmed_at, revert_issued_at]`.
+- Scored fault window: `[inject_issued_at, revert_issued_at]` (D-160; it started at
+  `inject_confirmed_at` before), the same start as the incident time. The 120 s
+  hold still counts from `inject_confirmed_at`; both times are in the record.
 - Incident time given to RCA methods: `inject_issued_at`, the moment the injector
   issues the command (D-120; was `inject_confirmed_at`). The confirmation time stays
   in the record.
@@ -106,15 +108,33 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
 - **Expected symptoms:**
   - redis: no data (no exporter); full view only: its container disappears from
     running containers in `docker stats`.
-  - gateway: 503 on every request; Redis client spans end with a connection error
-    (through Toxiproxy this is likely a reset or EOF, not "refused"); latency drops to
-    about the Redis client timeout (50 ms) or less.
+  - gateway: 503 on every request; every Redis client span ends with status ERROR:
+    either a connection error (reset or EOF from Toxiproxy, a few ms) or, during the
+    Toxiproxy stall below, a timeout at the gateway's 200 ms Redis limit (D-117),
+    marked `error.type = "timeout"` (D-158). Latency is a few ms during the fast
+    part and about 200 ms during the stall.
   - checker: request rate falls to about 0 (the Redis step comes first).
   - mock_llm: request rate falls to about 0.
   - client: about 100% 503.
 - **Misleading signals:** the only component returning errors is gateway. checker and
   mock_llm traffic drops could be read as a problem there. The correct answer needs
   the Redis client spans or the missing Redis container.
+- **Known harness behaviour: Toxiproxy stale-DNS stall.** Stopping the container
+  removes its name from Docker's DNS, but not at once. If a new connection reaches
+  Toxiproxy in that moment, Toxiproxy dials the stopped container's old address;
+  nothing answers there, and the dial hangs until "no route to host" (71 s for
+  Redis and 72 s for the checker in the 30 rps debug runs). While that one dial
+  hangs, Toxiproxy accepts no other connection on that proxy, so every new call
+  from the gateway waits unanswered until the gateway's own limit ends it (200 ms
+  for Redis, 1 s for the checker). After the dial fails, the name no longer
+  resolves, and each new dial fails at once ("no such host"), so calls fail in a
+  few ms. Whether the stall happens, and how long it lasts, is a race: it did not
+  happen in the F2 debug run at 04:15, and it covered about 60% of the fault window
+  in later runs. The fault is still injected by stopping the container (owner,
+  2026-11-29), because that keeps the full-view evidence (container state, `up`);
+  the stall is part of what the recordings show, and every method sees the same
+  recordings. With D-158 the timed-out calls carry status ERROR and `error.type =
+  "timeout"`.
 - **View note:** in the app-only view there is no Redis exporter and no container
   data, and no metric reports the gateway's Redis errors (D-069). A method that uses
   only metrics cannot name Redis for F2 in that view; it sees gateway 503s and traffic
@@ -153,9 +173,12 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
   are left.
 - **Ground truth:** `checker`, `cpu_saturation`.
 - **Expected symptoms:**
-  - checker: server latency up (the fixed CPU work per request takes about 3 times
-    longer, plus CPU throttling and queueing); no errors; full view only:
-    `docker stats` CPU near the 1.0 limit.
+  - checker: server span latency median about 1.3 times baseline and p95 about 6
+    times (revised after dev runs: debug run r_a7d0fb858bb3f6ce at 30 rps, p50 6.3
+    -> 8.0 ms, p95 11.7 -> 70.5 ms; the first expectation was about 3 times for every
+    request). Most requests are barely slower; the tail grows as CPU throttling and
+    queueing hit some of them. No errors; full view only: `docker stats` CPU near
+    the 1.0 limit (100 to 103%).
   - gateway: latency up (waits on the checker). If checker latency exceeds the 1 s
     gateway timeout, the gateway fails closed and returns 403 for those requests.
     At the planned load this should affect at most the tail; dev runs will show.
@@ -178,8 +201,11 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
   - checker: no spans, its metric series stop; full view only: Prometheus
     `up{job="checker"}` is 0 and the container disappears from running containers in
     `docker stats`.
-  - gateway: checker client spans end with a connection error; fail closed, so every
-    request gets 403 "blocked"; no 5xx; latency drops (no LLM call).
+  - gateway: every checker client span ends with status ERROR (a connection error,
+    or during the Toxiproxy stall an httpx ReadTimeout at the gateway's 1 s checker
+    timeout); fail closed, so every request gets 403 "blocked"; no 5xx. Latency
+    drops (no LLM call) when the calls fail fast, and rises to about 1 s during
+    the stall (debug run r_2d97b01e8af9e408: client p50 1015 ms).
   - mock_llm: request rate falls to about 0.
   - redis: unchanged.
   - client: about 100% 403, no errors.
@@ -187,6 +213,14 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
   malicious prompts. Error-rate rules see nothing. mock_llm traffic drop could be read
   as a mock_llm problem. Distinguishing signals: gateway client span errors, no
   checker spans, checker series stop (and `up` = 0 in the full view).
+- **Known harness behaviour: Toxiproxy stale-DNS stall.** As under F2: the checker
+  container's name lingers briefly in Docker's DNS, one Toxiproxy dial to its old
+  address hangs (72 s in debug run r_2d97b01e8af9e408), and the checker proxy
+  accepts nothing meanwhile, so the gateway's checker calls end at its 1 s timeout
+  (recorded as ERROR by the httpx instrumentation). It is a race; the 08:58 F5
+  debug run at 40 rps failed fast throughout. The fault is still injected by
+  killing the container (owner, 2026-11-29), and every method sees the same
+  recordings.
 
 ## F6 checker_bad_config (silent/misleading)
 

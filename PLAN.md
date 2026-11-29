@@ -20,8 +20,9 @@ D-049). This statement is repeated in the README with the results.
 
 - Target host: netcup VPS Lite 2 G12.5s (4 shared x86 vCores, 8 GB RAM, 160 GB SSD,
   Linux). The load generator runs on the same host.
-- Docker Compose only, no Kubernetes. `mem_limit` on every container. Whole stack
-  under about 3 GB.
+- Docker Compose only, no Kubernetes. `mem_limit` on every container; the limits
+  total at most 4 GB, and the actual peak is reported per run (D-159; this read
+  "whole stack under about 3 GB" before).
 - No Grafana. Every published port is bound to 127.0.0.1. UIs (Jaeger, Prometheus,
   Toxiproxy API) are reached over an SSH tunnel. Nothing is exposed publicly.
 - Python 3.12, uv, FastAPI, pytest, ruff, gitleaks.
@@ -124,6 +125,11 @@ D-108, then toxiproxy 256m and jaeger 1536m by D-119):
 | **total**  | **3456m** |      |
 
 `cpus` values are caps, not reservations; their sum may exceed 4.
+
+Memory rule (D-159, owner): `mem_limit` values total at most 4 GB (now 3456m). The
+actual peak is reported for every run: per container and the per-sample total, from
+that run's `docker_stats.csv` (manifest `checks.memory_peak_mib`,
+`checks.memory_total_peak_mib`).
 
 ## Experiment protocol (stages 2, 4, 5)
 

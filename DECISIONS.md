@@ -1445,3 +1445,69 @@ All entries below: 2026-11-29, before results. Source noted per entry.
   owner uses it; its backup timer runs at 03:30 Europe/Berlin plus up to 15
   minutes, outside baseline sessions B (18:00) and C (07:00). Coach activity
   during a session would show as host noise (vmstat, steal).
+
+## Owner review 6, 2026-11-29 (after the 30 rps debug runs)
+
+All entries below: 2026-11-29, owner, before any dev recording.
+
+### D-158 Client calls cut off by a timeout end with status ERROR, error.type "timeout"
+- Owner; **before dev data. It changes what the methods see**: during the F2 and F5
+  Toxiproxy stall, the gateway's timed-out calls now carry an error.
+- Found: the OpenTelemetry API records only exceptions that subclass Exception
+  (`use_span`: "Record only exceptions that inherit Exception class but not
+  BaseException"). A call cancelled from outside raises CancelledError, a
+  BaseException, so its client span ended with status UNSET and no event. This hit
+  the gateway's Redis call (`asyncio.wait_for` at the 200 ms limit): in the 30 rps
+  F2 debug run 2095 of 3577 Redis spans in the fault window had no error. The
+  httpx instrumentation catches Exception only too, but the gateway's httpx calls
+  use httpx's own timeouts, which raise `httpx.ReadTimeout` (an Exception) and are
+  recorded as ERROR with that exception event (default HTTP semconv mode sets no
+  `error.type`); D-138 classifies them as timeouts.
+- Fix in our code (`common/telemetry.py`): `call_with_timeout` runs the call as a
+  task; a span processor on the tracer provider (`TimedCallSpanProcessor`)
+  registers every client span started inside it, from any instrumentation (the
+  async redis pipeline wrapper calls no request hook). On timeout, while those
+  spans are still open, it sets status ERROR with description "timeout",
+  `error.type = "timeout"` and a TimeoutError exception event, then cancels the call
+  and raises TimeoutError. The gateway's Redis step uses it; redis-py's socket
+  timeouts are set to 1.5 x the limit, so the 200 ms limit always decides and the
+  marking is uniform. The limit itself is unchanged.
+- D-138 then classifies these spans as "timeout" (exception type TimeoutError).
+- Tests (`tests/unit/test_timeout_spans.py`, real redis and httpx
+  instrumentation, a TCP server that never answers): plain `wait_for` leaves the
+  span UNSET (the old behaviour); `call_with_timeout` marks Redis and httpx spans;
+  a successful call is not marked; httpx's own timeout is ERROR; the gateway
+  returns 503 and its Redis span is marked.
+- Deployed by rebuilding the app image; baseline session A ran before it (D-161).
+
+### D-159 Memory limits total at most 4 GB; actual peak reported per run
+- Owner. Replaces "whole stack under about 3 GB" in PLAN.md. Limits now total
+  3456m (D-119). Each run's manifest reports `checks.memory_peak_mib` (per
+  container) and `checks.memory_total_peak_mib` (per-sample total), from the run's
+  docker_stats.csv. A unit test checks the 4 GB bound on compose.yaml.
+
+### D-160 Scored fault window starts at inject_issued_at
+- Owner. Scored fault window: `[inject_issued_at, revert_issued_at]`, the same start
+  as the incident time (D-120). The 120 s hold still counts from
+  `inject_confirmed_at`. Both times stay in ground_truth.json.
+- The scorer's `Truth` now carries `fault_window_start`, `fault_window_end` and
+  `inject_confirmed`. No current score uses a time window (scores compare
+  diagnoses with the ground-truth labels per run), so no number changes.
+  FAULTS.md updated.
+
+### D-161 Baseline session A ran before the instrumentation fix
+- Owner. Session A (2026-11-29 13:41, 30 rps, PASS) ran with the gateway image
+  before D-158. It had 0 Redis-step 503s, so no timed-out Redis span exists in it,
+  but its image differs. Sessions B (18:00) and C (2026-11-30 07:00) run after the
+  fix.
+
+### D-162 F2 and F5 keep their injection; Toxiproxy stale-DNS stall documented; F4 symptoms revised
+- Owner. F2 and F5 keep stopping or killing the container (it keeps the full-view
+  evidence); no fixed IPs, no proxy disabling. The Toxiproxy stale-DNS stall is
+  documented in FAULTS.md under F2 and F5 as known harness behaviour (what
+  happens, why, that it is a race, and that every method sees the same
+  recordings).
+- F4's expected symptoms in FAULTS.md now say: checker span median about 1.3
+  times, p95 about 6 times (revised after debug run r_a7d0fb858bb3f6ce). The fault
+  is unchanged.
+

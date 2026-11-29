@@ -280,6 +280,7 @@ def _checks(run_dir: Path, window: tuple[float, float], before: list, after: lis
         s.status == "running" and s.health in ("healthy", "none") for s in after
     )
     return {
+        **memory_peaks(run_dir / "docker_stats.csv"),
         "window_s": round(duration, 3),
         "vmstat_rows": vm_rows,
         "vmstat_rows_ok": vm_rows >= duration - 5,
@@ -287,6 +288,28 @@ def _checks(run_dir: Path, window: tuple[float, float], before: list, after: lis
         "up_zero_samples": {job: sum(1 for _, x in v if x != 1.0) for job, v in up.items()},
         "container_changes": hostmon.state_problems(before, after),
         "post_run_healthy": healthy,
+    }
+
+
+def memory_peaks(docker_stats: Path) -> dict:
+    """Actual memory peak per container and of the per-sample total over the run,
+    from docker_stats.csv (D-159: limits total at most 4 GB, peak reported per run)."""
+    import csv
+
+    per: dict[str, int] = {}
+    totals: dict[str, int] = {}
+    with docker_stats.open() as f:
+        for row in csv.DictReader(f):
+            if not row.get("mem_bytes"):
+                continue
+            mem = int(row["mem_bytes"])
+            name = row["container"]
+            per[name] = max(per.get(name, 0), mem)
+            totals[row["ts"]] = totals.get(row["ts"], 0) + mem
+    mib = 2**20
+    return {
+        "memory_peak_mib": {k: round(v / mib, 1) for k, v in sorted(per.items())},
+        "memory_total_peak_mib": round(max(totals.values()) / mib, 1) if totals else None,
     }
 
 
