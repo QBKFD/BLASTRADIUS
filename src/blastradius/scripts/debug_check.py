@@ -240,7 +240,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="blastradius.scripts.debug_check")
     parser.add_argument("run_dir", type=Path)
     args = parser.parse_args()
-    print(json.dumps(check(args.run_dir), indent=1))
+    from blastradius.scripts.expectations import checks
+
+    result = check(args.run_dir)
+    result["expectations"] = checks(result)
+    result["expectations_failed"] = [c["check"] for c in result["expectations"] if not c["ok"]]
+    print(json.dumps(result, indent=1, default=str))
 
 
 if __name__ == "__main__":
