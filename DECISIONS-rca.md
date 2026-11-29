@@ -336,3 +336,63 @@ All entries below: 2026-11-29, before results. Source noted per entry.
   expected pair top-1 accuracy on a fault run is 1/5 x 1/8 = 1/40, not the 1/33
   PLAN.md prints (uniform over 33 pairs). The printed 1/33 and 3/33 stay as the
   reference lines. Not in the primary family.
+
+### R-30 LLM evidence summary content
+- Proposed.
+- `rca/llm_method.py` builds one plain-text summary per run and view: a header
+  with the windows (times relative to the incident), the topology description
+  (`topology.describe()`, the same facts the other methods get), a legend of
+  feature names, then per component every feature from `rca/features.py` as
+  "baseline -> incident", the loadgen status mix, failed client calls in the
+  incident window grouped by caller, callee and exception type, and a timeline of
+  five features in 30 s bins.
+- Values only, no z-scores and no rule verdicts, so the LLM is not a copy of the
+  other methods. Same baseline window as the other methods (R-19), clipped at the
+  settle end (R-26).
+- `served_rate` is left out for a component with no server spans in the whole
+  view (redis), where a 0 would mislead.
+- The topology text states the call order (redis, then checker, then mock_llm only
+  if the checker allows the request). That is from PLAN.md's system description,
+  not the fault catalog.
+
+### R-31 Evidence budget and token estimate
+- Proposed. Owner set the 20k default.
+- `SummaryParams.token_budget = 20_000` applies to the summary. The size is
+  estimated locally as characters / 3.0 (`chars_per_token`), with no API call;
+  numeric text often runs above 1 token per 4 characters, so 3.0 is the cautious
+  side. The guard still counts exactly before each call and refuses 100k or more.
+- Over budget: drop the timeline, then the error list, then the loadgen mix; if the
+  per-component section alone is still too long, cut it at the budget and add a
+  visible marker. The summary reports what was dropped.
+- Synthetic runs give about 1,600 to 1,800 estimated tokens, under PLAN.md's 8k
+  target; real runs will be measured at the pre-freeze measurement (D-064).
+
+### R-32 Answer schema and strict parser
+- Proposed.
+- Structured output (`output_config.format`, `json_schema`): an object with only
+  `candidates`, a list of objects with only `component` and `fault_type`, both
+  enums from the FAULTS.md vocabulary. No free-text rationale, to keep output
+  tokens down.
+- The schema has no array length limits: the structured-output docs list complex
+  array constraints as unsupported. The parser enforces 1 to 5 candidates.
+- The parser fails on: stop reason `max_tokens` or `refusal`, no text, not JSON,
+  any extra or missing key, non-string values, a label outside the vocabulary,
+  "none" paired with anything but "none", duplicates. A failure counts as a wrong
+  diagnosis and is not re-run (D-061); `make_method` raises `LLMAnswerError`, which
+  the scorer records as a failed diagnosis (R-28).
+
+### R-33 Prompt and request
+- Proposed.
+- Fixed system prompt: the task (localisation, the incident started at time 0),
+  the label vocabulary, "none" handling, one sentence that symptoms can come from
+  a called component or an earlier step of the request, and "answer only with the
+  JSON object". No fault catalog, no examples. `prompt_sha256()` hashes the system
+  prompt, schema and legend for the freeze entry.
+- Request: model `claude-haiku-5-5` for development, `max_tokens` 8000,
+  `output_config.effort = "low"`, no `thinking`, `temperature` or other sampling
+  fields (D-061). Every call goes through `BudgetGuard.call` with a purpose string
+  `<prefix>:<view>:<incident time>`.
+- Only the standard Messages API path exists. The batch path (D-060, D-062) is not
+  built yet.
+- `LLMResponse` gained a `text` field (joined text blocks); `AnthropicBackend`
+  fills it. Amends R-06.

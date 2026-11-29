@@ -142,6 +142,7 @@ class LLMResponse:
     usage: Usage
     stop_reason: str | None
     raw: Any = None
+    text: str | None = None  # concatenated text blocks of the answer
 
 
 class LLMClient(Protocol):

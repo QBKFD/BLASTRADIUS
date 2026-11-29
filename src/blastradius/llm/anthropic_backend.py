@@ -51,4 +51,12 @@ class AnthropicBackend:
 
     def create(self, **request: Any) -> LLMResponse:
         msg = self.sdk.messages.create(**request)
-        return LLMResponse(usage=usage_from_sdk(msg.usage), stop_reason=msg.stop_reason, raw=msg)
+        texts = [
+            b.text for b in getattr(msg, "content", None) or [] if getattr(b, "type", "") == "text"
+        ]
+        return LLMResponse(
+            usage=usage_from_sdk(msg.usage),
+            stop_reason=msg.stop_reason,
+            raw=msg,
+            text="".join(texts) if texts else None,
+        )

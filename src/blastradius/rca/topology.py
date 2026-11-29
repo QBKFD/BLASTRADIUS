@@ -51,3 +51,25 @@ def container_component(name: str) -> str | None:
     without the `<project>-` prefix and `-<n>` suffix (R-13)."""
     m = _CONTAINER_RE.match(name)
     return m.group(1) if m else None
+
+
+def describe() -> str:
+    """The topology description as text: the same facts every method gets (R-26,
+    PLAN.md "RCA task definition"). The LLM method puts this in its prompt."""
+    lines = [
+        "Components: " + ", ".join(COMPONENTS) + f". Entry point: {ENTRY}.",
+        "Calls: "
+        + "; ".join(f"{c} calls {', '.join(v)}" for c, v in CALLEES.items() if v)
+        + ". Per request the gateway calls redis first, then checker, then (only if "
+        "the checker allows the request) mock_llm.",
+        "Components with their own server spans and Prometheus metrics: "
+        + ", ".join(TRACED)
+        + ". redis has neither; it is seen only through the gateway's client spans "
+        "and (when available) container stats.",
+        "Prometheus job per component: " + ", ".join(f"{c}={j}" for c, j in JOBS.items()) + ".",
+        "All calls between components go through a TCP proxy, so client spans name the "
+        "proxy as server; the callee is identified by port: "
+        + ", ".join(f"{p} -> {c}" for p, c in sorted(TARGET_PORTS.items()))
+        + ". A client span with db.system=redis calls redis.",
+    ]
+    return "\n".join(lines)
