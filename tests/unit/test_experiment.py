@@ -1,0 +1,407 @@
+from __future__ import annotations
+
+import gzip
+import json
+from pathlib import Path
+
+import pytest
+
+from blastradius.experiment import run as runner
+from blastradius.experiment import schedule as sched
+from blastradius.experiment.reset import SERVICES, ResetError, reset
+from blastradius.injector.execute import RevertError
+from blastradius.injector.interfaces import ContainerState, InjectorContext
+from blastradius.loadgen.runner import RequestRecord, write_records
+from blastradius.scripts import hostmon
+
+T0 = 1_798_761_600.0  # 2027-01-01T00:00:00Z
+
+# --- schedule -------------------------------------------------------------
+
+
+def test_schedule_order_and_seeds_depend_only_on_seed() -> None:
+    counts = {"F1": 3, "F5": 3, "control": 3}
+    a = sched.build_schedule(11, counts, "dev")
+    b = sched.build_schedule(11, counts, "dev")
+    assert [r.fault_id for r in a] == [r.fault_id for r in b]
+    assert [r.load_seed for r in a] == [r.load_seed for r in b]
+    assert [r.baseline_extra_s for r in a] == [r.baseline_extra_s for r in b]
+    assert {r.run_id for r in a}.isdisjoint({r.run_id for r in b})
+    assert sorted(r.fault_id for r in a) == sorted(["F1"] * 3 + ["F5"] * 3 + ["control"] * 3)
+    assert [r.fault_id for r in sched.build_schedule(12, counts, "dev")] != [r.fault_id for r in a]
+    assert all(0 <= r.baseline_extra_s <= 30 for r in a)
+
+
+def test_run_ids_are_opaque() -> None:
+    rid = sched.new_run_id()
+    assert rid.startswith("r_") and len(rid) == 18
+    assert all(f not in rid for f in ("F1", "control"))
+
+
+def test_loadgen_duration_covers_the_timeline() -> None:
+    (run,) = sched.fixed_order(3, ["F2"], "debug")
+    assert run.pre_incident_s == 150 + run.baseline_extra_s
+    assert run.loadgen_duration_s == pytest.approx(run.pre_incident_s + 10 + 120 + 30 + 60)
+
+
+# --- fakes ----------------------------------------------------------------
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = T0
+        self.sleeps: list[float] = []
+
+    def now(self) -> float:
+        return self.t
+
+    async def sleep(self, s: float) -> None:
+        self.sleeps.append(s)
+        self.t += s
+
+
+class Containers:
+    def __init__(self) -> None:
+        self.states = {s: ContainerState("running", None, True) for s in SERVICES}
+        self.procs: list[str] = []
+        self.calls: list[tuple] = []
+        self.start_works = True
+
+    async def stop(self, s):
+        self.calls.append(("stop", s))
+        self.states[s] = ContainerState("exited", 0, None)
+
+    async def start(self, s):
+        self.calls.append(("start", s))
+        if self.start_works:
+            self.states[s] = ContainerState("running", None, True)
+
+    async def kill(self, s, sig):
+        self.calls.append(("kill", s, sig))
+        self.states[s] = ContainerState("exited", 137, None)
+
+    async def state(self, s):
+        return self.states[s]
+
+    async def exec_detached(self, s, argv):
+        self.calls.append(("exec_detached", s, argv))
+        self.procs.append(" ".join(argv))
+
+    async def exec(self, s, argv):
+        self.calls.append(("exec", s, argv))
+        if self.states[s].status != "running":
+            return 1
+        if argv[0] == "pkill":
+            found = any("stress-ng" in p for p in self.procs)
+            self.procs = [p for p in self.procs if "stress-ng" not in p]
+            return 0 if found else 1
+        return 0
+
+    async def top(self, s):
+        return ["python -m blastradius.checker", *self.procs]
+
+
+class Admin:
+    def __init__(self, policies) -> None:
+        self.mode = {"mode": "none"}
+        self.loaded = "h-normal"
+        self.policies = policies
+
+    async def llm_set_fault(self, mode):
+        self.mode = dict(mode)
+        return self.mode
+
+    async def llm_get_fault(self):
+        return self.mode
+
+    async def llm_reset(self):
+        self.mode = {"mode": "none"}
+        return self.mode
+
+    async def checker_reload(self):
+        self.loaded = self.policies.sha256(self.policies.current)
+        return True
+
+    async def checker_config(self):
+        return {"policy_sha256": self.loaded}
+
+    async def healthy(self, service):
+        return True
+
+
+class Policies:
+    current = "normal"
+
+    def install(self, name):
+        self.current = name
+
+    def sha256(self, name):
+        return f"h-{name}"
+
+
+class Redis:
+    def __init__(self, containers) -> None:
+        self.c = containers
+
+    async def ping(self):
+        return self.c.states["redis"].status == "running"
+
+
+class Toxiproxy:
+    async def clear(self):
+        return {"toxics_removed": [], "proxies_enabled": []}
+
+
+def _ctx():
+    containers = Containers()
+    policies = Policies()
+    return InjectorContext(containers, Admin(policies), policies, Redis(containers)), containers
+
+
+class Loadgen:
+    def __init__(self, tmp: Path, clock: Clock) -> None:
+        self.tmp = tmp
+        self.clock = clock
+
+    def log_path(self, run):
+        return self.tmp / f"{run.run_id}.csv.gz"
+
+    async def start(self, run, rate):
+        start = self.clock.now() + 0.4
+        n = int(run.loadgen_duration_s * 2)  # 2 rps in the fake
+        records = [
+            RequestRecord(f"q{i}", start + i / 2, start + i / 2, 300.0, "200", "c", "p", "benign")
+            for i in range(n)
+        ]
+        clock, path = self.clock, self.log_path(run)
+        end = start + run.loadgen_duration_s
+
+        class Handle:
+            async def wait(self):
+                if clock.t < end:
+                    clock.t = end
+                write_records(records, path)
+                return {"requests": n}
+
+        return Handle()
+
+
+class Monitors:
+    def __init__(self, out: Path) -> None:
+        self.out = out
+
+    def start(self):
+        self.out.mkdir(parents=True, exist_ok=True)
+        rows = ["0.0 r b swpd free buff cache si so bi bo in cs us sy id wa st"]
+        rows += [f"{T0 + i} 1 0 0 1 1 1 0 0 0 0 1 1 5 1 94 0 0" for i in range(800)]
+        (self.out / "vmstat.txt").write_text("\n".join(rows) + "\n")
+        return self
+
+    def stop(self):
+        (self.out / "docker_stats.csv").write_text(
+            "ts,container,state,cpu_pct,mem_bytes,mem_limit_bytes\n"
+            f"{T0:.3f},blastradius-checker-1,exited,,,\n"
+        )
+
+
+class Exporter:
+    def __init__(self, loadgen: Loadgen) -> None:
+        self.windows: list[tuple] = []
+        self.missing = 0
+
+    async def export(self, run_dir, start, end):
+        self.windows.append((start, end))
+        records = []
+        import blastradius.loadgen.runner as lr
+
+        records = lr.read_records(run_dir / "requests.csv.gz")
+        with gzip.open(run_dir / "traces.jsonl.gz", "wt") as f:
+            for r in records[self.missing :]:
+                payload = {
+                    "result": {
+                        "resourceSpans": [
+                            {
+                                "resource": {
+                                    "attributes": [
+                                        {"key": "service.name", "value": {"stringValue": "gateway"}}
+                                    ]
+                                },
+                                "scopeSpans": [
+                                    {"spans": [{"traceId": r.request_id, "spanId": "a", "kind": 2}]}
+                                ],
+                            }
+                        ]
+                    }
+                }
+                f.write(json.dumps(payload) + "\n")
+        metrics = [
+            {
+                "status": "success",
+                "data": {
+                    "resultType": "matrix",
+                    "result": [
+                        {"metric": {"__name__": "up", "job": "gateway"}, "values": [[start, "1"]]}
+                    ],
+                },
+            }
+        ]
+        (run_dir / "metrics.json.gz").write_bytes(gzip.compress(json.dumps(metrics).encode()))
+        return {"traces_written": len(records)}
+
+    async def describe_images(self):
+        return {"gateway": "sha256:abc"}
+
+    async def container_states(self):
+        return [
+            hostmon.ContainerState(f"blastradius-{s}-1", s, "running", "none", "t0", 0, False, 0)
+            for s in SERVICES
+        ]
+
+
+def _deps(tmp: Path):
+    clock = Clock()
+    ctx, containers = _ctx()
+    loadgen = Loadgen(tmp, clock)
+    deps = runner.RunDeps(
+        ctx=ctx,
+        toxiproxy=Toxiproxy(),
+        loadgen=loadgen,
+        monitors=Monitors,
+        exporter=Exporter(loadgen),
+        git_sha="abc123",
+        rate=40.0,
+        f3_rps=11.4,
+        repo=tmp,
+        now=clock.now,
+        sleep=clock.sleep,
+        monotonic=clock.now,
+    )
+    return deps, clock, containers
+
+
+RUN_FILES = {
+    "manifest.json", "incident.json", "traces.jsonl.gz", "metrics.json.gz", "host_vmstat.csv",
+    "docker_stats.csv", "requests.csv.gz", "ground_truth.json", "injector.log",
+}  # fmt: skip
+
+
+# --- reset ----------------------------------------------------------------
+
+
+async def test_reset_starts_stopped_services_and_cleans_state() -> None:
+    ctx, containers = _ctx()
+    clock = Clock()
+    containers.states["redis"] = ContainerState("exited", 0, None)
+    containers.procs.append("stress-ng --cpu 2")
+    ctx.admin.mode = {"mode": "error", "status": 503, "rate": 1.0}
+    ctx.policies.install("block_all")
+    await ctx.admin.checker_reload()
+    info = await reset(ctx, Toxiproxy(), clock.sleep, clock.now)
+    assert info["started"] == ["redis"]
+    assert ctx.admin.mode == {"mode": "none"}
+    assert containers.procs == []
+    assert ctx.admin.loaded == "h-normal"
+    assert ("exec", "redis", ["redis-cli", "FLUSHALL"]) in containers.calls
+
+
+async def test_reset_fails_if_a_service_stays_down() -> None:
+    ctx, containers = _ctx()
+    containers.start_works = False
+    containers.states["checker"] = ContainerState("exited", 137, None)
+    clock = Clock()
+    with pytest.raises(ResetError, match="checker"):
+        await reset(ctx, Toxiproxy(), clock.sleep, clock.now, timeout_s=5)
+
+
+# --- one run --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fault_id", ["F5", "F6", "control"])
+async def test_run_one_writes_the_recording(tmp_path: Path, fault_id: str) -> None:
+    deps, _, _ = _deps(tmp_path)
+    (run,) = sched.fixed_order(5, [fault_id], "debug")
+    result = await runner.run_one(run, tmp_path / "rec", deps)
+
+    run_dir = tmp_path / "rec" / run.run_id
+    assert {p.name for p in run_dir.iterdir()} == RUN_FILES
+    gt = json.loads((run_dir / "ground_truth.json").read_text())
+    incident = json.loads((run_dir / "incident.json").read_text())
+    assert incident == {"incident_time": gt["inject_confirmed_at"]}
+    assert gt["injection_verified"] is True
+    expected_fault = "none" if fault_id == "control" else fault_id
+    assert gt["fault_id"] == expected_fault
+
+    hold = runner.parse_utc(gt["revert_issued_at"]) - runner.parse_utc(gt["inject_confirmed_at"])
+    assert hold == pytest.approx(120.0)
+    inject = runner.parse_utc(gt["inject_issued_at"])
+
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    for key in ("run_id", "git_sha", "image_digests", "config_hashes", "seeds", "load_rps",
+                "scrape_interval_s", "loadgen_timeout_s", "phases", "trace_completeness",
+                "flags"):  # fmt: skip
+        assert key in manifest, key
+    assert manifest["label"] == "debug"
+    assert manifest["loadgen_timeout_s"] == 15.0
+    phases = manifest["phases"]
+    assert phases["settle_end"] == pytest.approx(phases["run_start"] + 30)
+    assert inject - phases["run_start"] == pytest.approx(run.pre_incident_s - 0.4, abs=0.01)
+    recovery_end = runner.parse_utc(gt["revert_confirmed_at"]) + 60
+    assert phases["export_end"] >= recovery_end
+    assert manifest["trace_completeness"]["ratio"] == 1.0 and manifest["flags"] == []
+    text = json.dumps(manifest)
+    for word in ("F5", "F6", "checker_crash", "checker_bad_config", "unavailable",
+                 "misconfiguration", "fault"):  # fmt: skip
+        assert word not in text, word
+    assert result.ok
+
+    vm = (run_dir / "host_vmstat.csv").read_text().splitlines()
+    assert vm[0].startswith("ts,r,b,") and len(vm) == 800  # header + 799 (first dropped)
+    assert not (run_dir / "raw").exists()
+    assert (tmp_path / "rec" / ".raw" / run.run_id / "vmstat.txt").exists()
+
+
+async def test_run_one_flags_low_trace_completeness(tmp_path: Path) -> None:
+    deps, _, _ = _deps(tmp_path)
+    deps.exporter.missing = 50
+    (run,) = sched.fixed_order(5, ["F1"], "debug")
+    result = await runner.run_one(run, tmp_path / "rec", deps)
+    manifest = json.loads((result.run_dir / "manifest.json").read_text())
+    assert manifest["trace_completeness"]["below_threshold"] is True
+    assert manifest["flags"] == ["trace_completeness_below_0.99"]
+    assert result.ok is False
+
+
+async def test_run_one_stops_on_failed_revert(tmp_path: Path) -> None:
+    deps, _, containers = _deps(tmp_path)
+    (run,) = sched.fixed_order(5, ["F5"], "debug")
+
+    async def no_start(s):
+        containers.calls.append(("start", s))
+
+    containers.start = no_start
+    with pytest.raises(RevertError):
+        await runner.run_one(run, tmp_path / "rec", deps)
+    run_dir = tmp_path / "rec" / run.run_id
+    gt = json.loads((run_dir / "ground_truth.json").read_text())
+    assert gt["revert_confirmed_at"] is None
+    assert "runner stops" in (run_dir / "injector.log").read_text()
+
+
+def test_fits_before_deadline() -> None:
+    (run,) = sched.fixed_order(1, ["F1"], "debug")
+    total = run.loadgen_duration_s + sched.EXPORT_WAIT_S + runner.OVERHEAD_S
+    assert runner.fits_before(run, 0.0, total)
+    assert not runner.fits_before(run, 1.0, total)
+    assert runner.fits_before(run, 1e9, None)
+
+
+def test_server_lock_is_exclusive(tmp_path: Path) -> None:
+    lock = tmp_path / "lock"
+    with (
+        runner.server_lock(lock),
+        pytest.raises(TimeoutError),
+        runner.server_lock(lock, timeout_s=0.2, poll_s=0.05),
+    ):
+        pass
+    with runner.server_lock(lock, timeout_s=0.2):
+        pass

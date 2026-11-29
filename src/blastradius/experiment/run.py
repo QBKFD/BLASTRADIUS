@@ -1,0 +1,374 @@
+"""Experiment runner: one run per PlannedRun (PLAN.md experiment protocol).
+
+Timeline of one run:
+  reset -> host monitors and load start -> settle 30 s + baseline 120 s + seeded
+  0..30 s -> inject, confirm, hold 120 s, revert, confirm (injector.execute) ->
+  at least 60 s recovery after the revert is confirmed -> load generator finishes
+  -> wait 10 s for span export -> export and write the run directory.
+
+The recording window is [first planned request, load generator finished]. The
+load generator runs long enough for a revert of up to 30 s; a slower revert
+shortens the recovery and the manifest says so (`run.recovery_truncated`).
+
+Everything that touches docker, HTTP or the clock is passed in, so the runner is
+unit-tested with fakes. Usage on the server, from the repo root:
+
+  .venv/bin/python -m blastradius.experiment.run --label debug --seed 7 \
+      --faults F1,F2,F3,F4,F5,F6,control --rate 40 --f3-rps 11.4 \
+      --root recordings/debug --deadline 2026-11-29T09:45:00Z
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import fcntl
+import json
+import os
+import shutil
+import time
+from collections.abc import Awaitable, Callable
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Protocol
+
+from blastradius.experiment import recorder
+from blastradius.experiment.reset import ToxiproxyApi, reset
+from blastradius.experiment.schedule import (
+    EXPORT_WAIT_S,
+    FAULT_S,
+    RECOVERY_S,
+    SETTLE_S,
+    VERIFY_TIMEOUT_S,
+    PlannedRun,
+    fixed_order,
+)
+from blastradius.injector.execute import RevertError, execute
+from blastradius.injector.faults import catalog
+from blastradius.injector.ground_truth import GroundTruth, utc_iso
+from blastradius.injector.interfaces import InjectorContext
+from blastradius.loadgen.runner import CLIENT_TIMEOUT_S, OVERFLOW, read_records
+
+LOCK_PATH = Path.home() / "blastradius.lock"
+SCRAPE_INTERVAL_S = 5.0
+LLM_LATENCY_SEED = 0  # MOCK_LLM_LATENCY_SEED in compose.yaml
+# Reset, export and checks around the load generator run, for deadline checks.
+OVERHEAD_S = 180.0
+
+
+def parse_utc(value: str) -> float:
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+
+
+class LoadHandle(Protocol):
+    async def wait(self) -> dict: ...
+
+
+class Loadgen(Protocol):
+    async def start(self, run: PlannedRun, rate: float) -> LoadHandle: ...
+
+    def log_path(self, run: PlannedRun) -> Path: ...
+
+
+class Monitors(Protocol):
+    def start(self) -> Monitors: ...
+
+    def stop(self) -> None: ...
+
+
+class Exporter(Protocol):
+    async def export(self, run_dir: Path, start: float, end: float) -> dict: ...
+
+    async def describe_images(self) -> dict: ...
+
+    async def container_states(self) -> list: ...
+
+
+@dataclass
+class RunDeps:
+    ctx: InjectorContext
+    toxiproxy: ToxiproxyApi
+    loadgen: Loadgen
+    monitors: Callable[[Path], Monitors]
+    exporter: Exporter
+    git_sha: str
+    rate: float
+    f3_rps: float
+    repo: Path = Path(".")
+    now: Callable[[], float] = time.time
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+    monotonic: Callable[[], float] = time.monotonic
+
+
+@dataclass
+class RunResult:
+    run_id: str
+    run_dir: Path
+    ground_truth: GroundTruth
+    checks: dict = field(default_factory=dict)
+    ok: bool = True
+
+
+class InjectorLog:
+    def __init__(self, path: Path, now: Callable[[], float]) -> None:
+        self.path = path
+        self.now = now
+
+    def write(self, message: str) -> None:
+        with self.path.open("a") as f:
+            f.write(f"{utc_iso(self.now())} {message}\n")
+
+
+def raw_dir(run_dir: Path) -> Path:
+    """Monitor output, kept next to the run directory, not inside it, so the run
+    directory holds exactly the files of RECORDING_FORMAT.md."""
+    return run_dir.parent / ".raw" / run_dir.name
+
+
+async def run_one(run: PlannedRun, root: Path, deps: RunDeps) -> RunResult:
+    run_dir = root / run.run_id
+    run_dir.mkdir(parents=True, exist_ok=False)
+    log = InjectorLog(run_dir / "injector.log", deps.now)
+    fault = catalog(f3_rps=deps.f3_rps, duration_s=int(FAULT_S))[
+        "none" if run.fault_id == "control" else run.fault_id
+    ]
+
+    log.write(f"reset start run {run.run_id} label {run.label}")
+    reset_info = await reset(deps.ctx, deps.toxiproxy, deps.sleep, deps.monotonic)
+    log.write(f"reset done {json.dumps(reset_info)}")
+    states_before = await deps.exporter.container_states()
+
+    monitors = deps.monitors(raw_dir(run_dir)).start()
+    load_start = deps.now()
+    handle = await deps.loadgen.start(run, deps.rate)
+    load_end_planned = load_start + run.loadgen_duration_s
+    log.write(
+        f"load start rate {deps.rate} seed {run.load_seed} duration {run.loadgen_duration_s:.3f}"
+    )
+
+    await deps.sleep(run.pre_incident_s)
+    log.write(f"inject {fault.fault_id} {fault.fault_name} params {json.dumps(fault.params)}")
+    try:
+        gt = await execute(
+            fault,
+            deps.ctx,
+            run.run_id,
+            FAULT_S,
+            deps.git_sha,
+            now=deps.now,
+            sleep=deps.sleep,
+            monotonic=deps.monotonic,
+            verify_timeout_s=VERIFY_TIMEOUT_S,
+        )
+    except RevertError as exc:
+        monitors.stop()
+        exc.record.write(run_dir)
+        log.write(f"revert not confirmed: {exc}; runner stops")
+        raise
+    log.write(
+        f"inject confirmed {gt.inject_confirmed_at} verified {gt.injection_verified}; "
+        f"revert issued {gt.revert_issued_at} confirmed {gt.revert_confirmed_at}"
+    )
+
+    recovery_end = parse_utc(gt.revert_confirmed_at) + RECOVERY_S
+    await deps.sleep(max(0.0, recovery_end - deps.now()))
+    load_summary = await handle.wait()
+    load_done = deps.now()
+    monitors.stop()
+    log.write("load done")
+    await deps.sleep(EXPORT_WAIT_S)
+
+    shutil.copyfile(deps.loadgen.log_path(run), run_dir / "requests.csv.gz")
+    records = read_records(run_dir / "requests.csv.gz")
+    run_start = min((r.planned_ts for r in records), default=load_start)
+    export_end = max(load_done, recovery_end)
+    exported = await deps.exporter.export(run_dir, run_start, export_end)
+
+    raw = raw_dir(run_dir)
+    (run_dir / "host_vmstat.csv").write_text(
+        recorder.vmstat_csv((raw / "vmstat.txt").read_text().splitlines())
+    )
+    shutil.copyfile(raw / "docker_stats.csv", run_dir / "docker_stats.csv")
+    incident = gt.inject_confirmed_at or gt.inject_issued_at
+    (run_dir / "incident.json").write_text(json.dumps({"incident_time": incident}) + "\n")
+    gt.write(run_dir)
+
+    sent = sum(r.status != OVERFLOW for r in records)
+    completeness = recorder.trace_completeness(
+        len(recorder.gateway_server_trace_ids(run_dir / "traces.jsonl.gz")), sent
+    )
+    states_after = await deps.exporter.container_states()
+    checks = _checks(run_dir, (run_start, export_end), states_before, states_after)
+    checks["recovery_truncated"] = recovery_end > load_end_planned
+    flags = [recorder.COMPLETENESS_FLAG] if completeness["below_threshold"] else []
+
+    manifest = {
+        "run_id": run.run_id,
+        "label": run.label,
+        "git_sha": deps.git_sha,
+        "image_digests": await deps.exporter.describe_images(),
+        "config_hashes": recorder.config_hashes(deps.repo),
+        "seeds": {"load": run.load_seed, "llm_latency": LLM_LATENCY_SEED},
+        "load_rps": deps.rate,
+        "scrape_interval_s": SCRAPE_INTERVAL_S,
+        "loadgen_timeout_s": CLIENT_TIMEOUT_S,
+        "phases": {
+            "run_start": round(run_start, 3),
+            "settle_end": round(run_start + SETTLE_S, 3),
+            "export_end": round(export_end, 3),
+        },
+        "trace_completeness": completeness,
+        "flags": flags,
+        "run": {
+            "index": run.index,
+            "load_start_host": round(load_start, 3),
+            "load_end_planned": round(load_end_planned, 3),
+            "load_done": round(load_done, 3),
+            "recovery_end": round(recovery_end, 3),
+        },
+        "reset": reset_info,
+        "loadgen": load_summary,
+        "export": exported,
+        "checks": checks,
+    }
+    recorder.check_manifest_has_no_fault(manifest, asdict(gt))
+    (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, default=str) + "\n")
+    log.write(f"run done checks {json.dumps(checks, default=str)}")
+    ok = (
+        gt.injection_verified
+        and checks["post_run_healthy"]
+        and not checks["recovery_truncated"]
+        and not flags
+    )
+    return RunResult(run.run_id, run_dir, gt, checks, ok)
+
+
+def _checks(run_dir: Path, window: tuple[float, float], before: list, after: list) -> dict:
+    from blastradius.scripts import hostmon
+
+    vm_rows = max(0, len((run_dir / "host_vmstat.csv").read_text().splitlines()) - 1)
+    duration = window[1] - window[0]
+    up = recorder.up_samples(run_dir / "metrics.json.gz")
+    healthy = len(after) == len(before) and all(
+        s.status == "running" and s.health in ("healthy", "none") for s in after
+    )
+    return {
+        "window_s": round(duration, 3),
+        "vmstat_rows": vm_rows,
+        "vmstat_rows_ok": vm_rows >= duration - 5,
+        "up_samples": {job: len(v) for job, v in up.items()},
+        "up_zero_samples": {job: sum(1 for _, x in v if x != 1.0) for job, v in up.items()},
+        "container_changes": hostmon.state_problems(before, after),
+        "post_run_healthy": healthy,
+    }
+
+
+@contextmanager
+def server_lock(path: Path = LOCK_PATH, timeout_s: float = 1800.0, poll_s: float = 5.0):
+    """flock on ~/blastradius.lock, shared with the scheduled baseline sessions."""
+    path.touch(exist_ok=True)
+    fd = os.open(path, os.O_RDWR)
+    deadline = time.monotonic() + timeout_s
+    try:
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"lock {path} held by another job") from None
+                time.sleep(poll_s)
+        yield
+    finally:
+        os.close(fd)
+
+
+def fits_before(run: PlannedRun, now: float, deadline: float | None) -> bool:
+    """True if the run, with reset and export, ends before `deadline`."""
+    if deadline is None:
+        return True
+    return now + run.loadgen_duration_s + EXPORT_WAIT_S + OVERHEAD_S <= deadline
+
+
+def result_line(result: RunResult) -> str:
+    gt = asdict(result.ground_truth)
+    return json.dumps(
+        {
+            "run_id": result.run_id,
+            "ok": result.ok,
+            "fault_id": gt["fault_id"],
+            "verified": gt["injection_verified"],
+            "incident_time": gt["inject_confirmed_at"],
+            "checks": result.checks,
+        },
+        default=str,
+    )
+
+
+async def run_batch(runs: list[PlannedRun], root: Path, make_deps, deadline: float | None):
+    """Runs in order, each under the server lock. Stops before a run that would
+    not finish by `deadline`, and after a revert that was not confirmed."""
+    root.mkdir(parents=True, exist_ok=True)
+    results = []
+    for run in runs:
+        if not fits_before(run, time.time(), deadline):
+            print(json.dumps({"stopped": "deadline", "next": run.fault_id}))
+            break
+        with server_lock():
+            async with make_deps() as deps:
+                result = await run_one(run, root, deps)
+        line = result_line(result)
+        with (root / "runs.jsonl").open("a") as f:
+            f.write(line + "\n")
+        print(line, flush=True)
+        results.append(result)
+    return results
+
+
+def main() -> None:
+    import contextlib
+
+    import httpx
+
+    from blastradius.experiment import server
+    from blastradius.experiment.monitors import RunMonitors
+
+    parser = argparse.ArgumentParser(prog="blastradius.experiment.run")
+    parser.add_argument("--label", required=True, choices=["debug", "dev", "test"])
+    parser.add_argument("--faults", required=True, help="comma list, e.g. F1,F2,control")
+    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--rate", type=float, required=True)
+    parser.add_argument("--f3-rps", type=float, required=True)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--deadline", default=None, help="ISO UTC; no run starts that ends later")
+    args = parser.parse_args()
+    if args.label != "debug":
+        raise SystemExit("only debug runs are enabled before the stage 2 review")
+
+    repo = Path.cwd()
+    sha = server.git_sha(repo)
+
+    @contextlib.asynccontextmanager
+    async def make_deps():
+        async with httpx.AsyncClient(timeout=10.0) as http:
+            yield RunDeps(
+                ctx=server.injector_context(repo, http),
+                toxiproxy=ToxiproxyApi(http),
+                loadgen=server.ComposeLoadgen(repo),
+                monitors=RunMonitors,
+                exporter=server.ServerExporter(repo),
+                git_sha=sha,
+                rate=args.rate,
+                f3_rps=args.f3_rps,
+                repo=repo,
+            )
+
+    runs = fixed_order(args.seed, args.faults.split(","), args.label)
+    deadline = parse_utc(args.deadline) if args.deadline else None
+    asyncio.run(run_batch(runs, args.root, make_deps, deadline))
+
+
+if __name__ == "__main__":
+    main()

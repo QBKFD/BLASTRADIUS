@@ -1,0 +1,124 @@
+"""Real implementations of the runner's dependencies on the server: the load
+generator in its container, the exporter (Jaeger, Prometheus, docker inspect)
+and the injector context. Unit tests use fakes instead; this module is exercised
+by the debug runs."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import subprocess
+from pathlib import Path
+
+import httpx
+
+from blastradius.experiment import recorder
+from blastradius.experiment.schedule import PlannedRun
+from blastradius.injector.clients import ExecRedisProbe, FilePolicyStore, HttpAdmin
+from blastradius.injector.docker import ComposeControl
+from blastradius.injector.interfaces import InjectorContext
+from blastradius.jaeger import JaegerClient
+from blastradius.scripts import hostmon
+
+COMPOSE = ["docker", "compose", "-p", "blastradius", "-f", "deploy/compose.yaml"]
+PROMETHEUS = "http://127.0.0.1:9090"
+JAEGER = "http://127.0.0.1:16686"
+GATEWAY_HEALTH = "http://127.0.0.1:18080/healthz"
+
+
+class _Handle:
+    def __init__(self, proc: asyncio.subprocess.Process) -> None:
+        self.proc = proc
+
+    async def wait(self) -> dict:
+        out, err = await self.proc.communicate()
+        if self.proc.returncode != 0:
+            raise RuntimeError(f"loadgen failed ({self.proc.returncode}): {err.decode()[-500:]}")
+        return json.loads(out.decode())
+
+
+class ComposeLoadgen:
+    """`loadgen run` inside the loadgen container; log in out/loadgen/ (D-105)."""
+
+    def __init__(self, repo: Path) -> None:
+        self.repo = repo
+
+    def log_name(self, run: PlannedRun) -> str:
+        return f"run-{run.run_id}.csv.gz"
+
+    def log_path(self, run: PlannedRun) -> Path:
+        return self.repo / "out" / "loadgen" / self.log_name(run)
+
+    async def start(self, run: PlannedRun, rate: float) -> _Handle:
+        argv = [
+            *COMPOSE, "exec", "-T", "loadgen", "python", "-m", "blastradius.loadgen", "run",
+            "--rate", str(rate), "--duration", f"{run.loadgen_duration_s:.3f}",
+            "--seed", str(run.load_seed), "--out", f"/out/{self.log_name(run)}",
+        ]  # fmt: skip
+        proc = await asyncio.create_subprocess_exec(
+            *argv,
+            cwd=self.repo,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        return _Handle(proc)
+
+
+class ServerExporter:
+    def __init__(self, repo: Path, timeout_s: float = 120.0) -> None:
+        self.repo = repo
+        self.timeout_s = timeout_s
+
+    def _export_sync(self, run_dir: Path, start: float, end: float) -> dict:
+        with httpx.Client(timeout=self.timeout_s) as http:
+            jaeger = JaegerClient(http, JAEGER)
+
+            def query(expr: str, t: float) -> dict:
+                resp = http.get(
+                    PROMETHEUS + "/api/v1/query", params={"query": expr, "time": f"{t:.3f}"}
+                )
+                resp.raise_for_status()
+                return resp.json()
+
+            n_traces = recorder.export_traces(
+                jaeger.find_traces_raw, jaeger.get_trace_raw, start, end,
+                run_dir / "traces.jsonl.gz",
+            )  # fmt: skip
+            metrics = recorder.export_metrics(query, start, end, run_dir / "metrics.json.gz")
+        return {"traces_written": n_traces, "metrics": metrics}
+
+    async def export(self, run_dir: Path, start: float, end: float) -> dict:
+        return await asyncio.to_thread(self._export_sync, run_dir, start, end)
+
+    async def describe_images(self) -> dict:
+        """Image ID per compose service, from the running containers."""
+        states = await asyncio.to_thread(hostmon.container_states)
+        out = {}
+        for s in states:
+            raw = subprocess.run(
+                ["docker", "inspect", "--format", "{{.Image}}", s.id],
+                capture_output=True, text=True, check=True,
+            ).stdout.strip()  # fmt: skip
+            out[hostmon.service_name(s.name)] = raw
+        return dict(sorted(out.items()))
+
+    async def container_states(self) -> list:
+        return await asyncio.to_thread(hostmon.container_states)
+
+
+def injector_context(repo: Path, http: httpx.AsyncClient) -> InjectorContext:
+    containers = ComposeControl(compose_file=str(repo / "deploy" / "compose.yaml"))
+    admin = HttpAdmin(http, health_urls={"gateway": GATEWAY_HEALTH})
+    policies = FilePolicyStore(repo / "deploy" / "checker", repo / "runtime" / "checker")
+    return InjectorContext(containers, admin, policies, ExecRedisProbe(containers))
+
+
+def git_sha(repo: Path) -> str:
+    sha = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True
+    ).stdout.strip()
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+        cwd=repo, capture_output=True, text=True,
+    ).stdout.strip()  # fmt: skip
+    return sha + ("-dirty" if dirty else "")
