@@ -121,12 +121,17 @@ class CheckerCpuPressure(Fault):
         )
 
     async def inject(self, ctx: InjectorContext) -> None:
+        # --temp-path: the container runs as a non-root user whose working
+        # directory (/app) is not writable; without it stress-ng aborts at once
+        # ("temp-path '.' must be readable and writeable"), D-118.
         argv = [
             "stress-ng",
             "--cpu",
             str(self.params["workers"]),
             "--timeout",
             f"{self.params['timeout_s']}s",
+            "--temp-path",
+            "/tmp",
         ]
         await ctx.containers.exec_detached("checker", argv)
 

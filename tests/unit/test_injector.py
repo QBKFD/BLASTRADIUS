@@ -161,7 +161,7 @@ async def test_f4_cpu_pressure(system) -> None:
     ctx, containers, *_ = system
     await _cycle(F.CheckerCpuPressure(duration_s=120), ctx)
     argv = containers.calls[0][2]
-    assert argv == ["stress-ng", "--cpu", "2", "--timeout", "150s"]
+    assert argv == ["stress-ng", "--cpu", "2", "--timeout", "150s", "--temp-path", "/tmp"]
     assert containers.calls[1] == ("exec", "checker", ["pkill", "stress-ng"])
 
 

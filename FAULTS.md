@@ -142,7 +142,7 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
 
 ## F4 checker_cpu_pressure (propagating)
 
-- **Injection:** `docker exec -d checker stress-ng --cpu 2 --timeout 150s` (fault
+- **Injection:** `docker exec -d checker stress-ng --cpu 2 --timeout 150s --temp-path /tmp` (fault
   duration plus 30 s, so it cannot end before the revert; the revert stops it). The checker
   container has `cpus: 1.0`, so stress-ng competes with the checker inside the same
   CPU quota and does not load the rest of the host beyond one core.

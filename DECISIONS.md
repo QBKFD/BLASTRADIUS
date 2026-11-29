@@ -942,3 +942,12 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
 - The rule was written for the baseline. The debug runs also showed Redis-step
   503s at 50 ms in normal operation (F1 baseline window 0.35%, F3 fault window
   13.8% under gateway CPU saturation).
+
+### D-118 F4: stress-ng with --temp-path /tmp
+- 2026-11-29, after the F4 debug runs (no injection was confirmed in either);
+  proposed. Not a fault redesign: same tool, workers, timeout and container.
+- Found: in the checker container (user `app`, working directory `/app` owned by
+  root) stress-ng aborts at once with "temp-path '.' must be readable and
+  writeable". Both F4 debug attempts therefore applied no CPU load; the second
+  was correctly recorded as `injection_verified: false`.
+- Fix: `--temp-path /tmp` added to the stress-ng command (FAULTS.md updated).
