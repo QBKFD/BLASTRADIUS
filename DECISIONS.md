@@ -730,6 +730,7 @@ used.
   the smoke test and the host-side scripts.
 
 ### D-105 Host cleanup before measurements; loadgen output directory
+- **Superseded in part by D-157** (Caddy and root login): Caddy stays on, PermitRootLogin prohibit-password. The loadgen output directory part stands.
 - Owner (Caddy and root login); proposed (output directory).
 - Found on 2026-11-28 during server housekeeping: a root console session between
   20:18 and 20:24 CET had set `PermitRootLogin yes` and installed a second app
@@ -1426,3 +1427,21 @@ All entries below: 2026-11-29, before results. Source noted per entry.
 - New sessions at 30 rps and 200 ms: A (2026-11-29, about 13:45), B (about 18:00),
   C (2026-11-30, about 07:00), each through `scripts/baseline-session.sh` under the
   server lock: Jaeger restart, then the D-102 collector.
+
+### D-157 Shared server: Coach backend, Caddy and SSH are off limits
+- Owner, 2026-11-29. The server is shared with the owner's Coach backend (its public domain is not
+  recorded here because this repository is public). Caddy must stay on (it serves
+  the Coach backend), and SSH must stay at `PermitRootLogin prohibit-password`.
+  Never change Caddy, ufw, SSH settings, `/etc/coach-backend`, `/opt/coach-backend`
+  or the coach-backend services. Host port 8000 belongs to the Coach backend.
+- Supersedes the Caddy and root-login part of D-105 (2026-11-28 23:34: Caddy
+  stopped and disabled, PermitRootLogin no), which locked root key login out
+  overnight. The owner restored `PermitRootLogin prohibit-password` in
+  `/etc/ssh/sshd_config` and `sshd_config.d/10-hardening.conf` on 2026-11-29
+  11:14. Caddy is re-enabled from the owner's Coach work, not from this project.
+- BLASTRADIUS does not bind host port 8000 (the gateway's 8000 is inside its
+  container, not published; D-077).
+- Coach backend load: its service (uvicorn on 127.0.0.1:8000) is idle unless the
+  owner uses it; its backup timer runs at 03:30 Europe/Berlin plus up to 15
+  minutes, outside baseline sessions B (18:00) and C (07:00). Coach activity
+  during a session would show as host noise (vmstat, steal).

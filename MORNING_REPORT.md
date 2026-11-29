@@ -6,6 +6,13 @@ committed). Every decision is in DECISIONS.md (D-100 to D-117).
 
 ## Summary
 
+**Shared server (D-157, added 2026-11-29):** The server is shared with the owner's Coach backend (its public domain is not
+recorded here because this repository is public). Caddy must stay on (it serves
+the Coach backend), and SSH must stay at `PermitRootLogin prohibit-password`.
+Never change Caddy, ufw, SSH settings, `/etc/coach-backend`, `/opt/coach-backend`
+or the coach-backend services. Host port 8000 belongs to the Coach backend.
+Task 1 below was wrong for this server and has been undone by the owner.
+
 - Stage 2 code is written, tested (172 unit tests) and was exercised on the
   server: Docker control, F1 to F6 and the control, the runner (reset, load,
   inject, confirm, hold, revert, confirm, export) and a recorder that follows
@@ -26,7 +33,7 @@ committed). Every decision is in DECISIONS.md (D-100 to D-117).
 
 | Task | State | Commits |
 |------|-------|---------|
-| 1. Caddy off, PermitRootLogin no | done (23:30) | 77baaec |
+| 1. Caddy off, PermitRootLogin no | done (23:30); **superseded by D-157** (wrong for this shared server; the owner restored PermitRootLogin prohibit-password on 2026-11-29 11:14; Caddy must stay on) | 77baaec |
 | 2. Housekeeping, calibration, capacity, baseline session 1, sessions 2 and 3 scheduled | done | db721d4, 40ed58a, 7c13183, a0aa7f7, ae9a3aa |
 | 3. Stage 2 code (docker control, faults, runner, recorder) | done | 7f54c73, 7888757, 52e90e6, 107fba3 |
 | 4. Debug runs F1 to F6 plus control | done; F3 and F4 misbehave | 94ba085 | ecadb2c, a85700c, 3e036b6, c4d1495, a9c356f |
