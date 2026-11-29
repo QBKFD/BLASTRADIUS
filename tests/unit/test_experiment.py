@@ -326,7 +326,7 @@ async def test_run_one_writes_the_recording(tmp_path: Path, fault_id: str) -> No
     assert {p.name for p in run_dir.iterdir()} == RUN_FILES
     gt = json.loads((run_dir / "ground_truth.json").read_text())
     incident = json.loads((run_dir / "incident.json").read_text())
-    assert incident == {"incident_time": gt["inject_confirmed_at"]}
+    assert incident == {"incident_time": gt["inject_issued_at"]}  # D-120
     assert gt["injection_verified"] is True
     expected_fault = "none" if fault_id == "control" else fault_id
     assert gt["fault_id"] == expected_fault

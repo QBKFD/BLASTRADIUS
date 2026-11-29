@@ -70,7 +70,9 @@ Written by the injector into `recordings/<run_id>/ground_truth.json`:
 ```
 
 - Scored fault window: `[inject_confirmed_at, revert_issued_at]`.
-- Incident time given to RCA methods: `inject_confirmed_at`.
+- Incident time given to RCA methods: `inject_issued_at`, the moment the injector
+  issues the command (D-120; was `inject_confirmed_at`). The confirmation time stays
+  in the record.
 - Control runs: `fault_id`, `component` and `fault_type` are `none`; timestamps are the
   placebo incident time.
 - `injection_verified` is based only on the injector's own check (listed per fault

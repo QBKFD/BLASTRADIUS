@@ -16,10 +16,10 @@ def test_windows() -> None:
         "revert_confirmed_at": "2027-01-01T00:04:31.000000Z",
     }
     ws = debug_check.windows(gt, 1798761960.0)
-    inc = 1798761750.5
+    inc = 1798761750.0  # issue time (D-120)
     assert ws["baseline"] == (inc - 120, inc)
-    assert ws["fault"] == (inc + 10, inc + 120)
-    assert ws["recovery"] == (inc + 120.5 + 30, 1798761960.0)
+    assert ws["fault"] == (inc + 10, inc + 120.5)
+    assert ws["recovery"] == (inc + 121.0 + 30, 1798761960.0)
 
 
 def test_callee_from_port_or_url() -> None:

@@ -39,7 +39,7 @@ def _ts(value: str) -> float:
 
 
 def windows(gt: dict, export_end: float) -> dict[str, tuple[float, float]]:
-    inc = _ts(gt["inject_confirmed_at"] or gt["inject_issued_at"])
+    inc = _ts(gt["inject_issued_at"])  # incident time (D-120)
     return {
         "baseline": (inc - 120.0, inc),
         "fault": (inc + 10.0, _ts(gt["revert_issued_at"])),

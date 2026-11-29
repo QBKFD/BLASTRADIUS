@@ -22,7 +22,7 @@ extensions:
     backends:
       memstore:
         memory:
-          max_traces: 50000
+          max_traces: 25000  # D-119 (was 50000)
 
 receivers:
   otlp:

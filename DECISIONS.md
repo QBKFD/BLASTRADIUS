@@ -848,23 +848,27 @@ All entries below: 2026-11-29, before results (no fault run has been made),
 proposed during the unattended night run (NIGHT_PLAN.md task 3).
 
 ### D-109 Per-run load generator seed
+- **Accepted** (owner review 5: applies D-030, seeded schedule).
 - Each run's load seed is the first 4 bytes of SHA-256 over
   ("load", schedule seed, run index). Order, load seeds and baseline jitter depend
   only on the schedule seed and the run counts; run IDs are random (D-032).
 
 ### D-110 F3 rate limit R = 11.4 requests per second
+- **Accepted** (owner review 5: applies the FAULTS.md F3 rule). The same rule gives R at another load rate (R = 0.3 x 0.95 x rate).
 - FAULTS.md F3: R is 30% of the normal mock_llm request rate. At the load rate of
   40 rps (D-107) and 5% blocked prompts (D-092), mock_llm gets about 38 rps, so
   R = 0.3 x 38 = 11.4 rps. Derived from the rule, not from a measured mock_llm
   rate; the debug runs show the measured rate and R stays until the owner reviews.
 
 ### D-111 Debug runs are kept apart
+- **Accepted** (owner review 5: applies the night plan instruction).
 - Debug runs are written to `recordings/debug/<run_id>/`, with `"label": "debug"`
   in the manifest, and are never used for tuning or results (NIGHT_PLAN task 4).
   The runner refuses `--label dev` and `--label test` until the owner reviews
   stage 2.
 
 ### D-112 Recorder follows RECORDING_FORMAT.md (rca-methods, R-26)
+- **Waiting for the owner** (owner review 5): decides what the recordings hold, so what the methods can see (recording window, manifest extras). Kept as implemented for debug runs.
 - Files, columns and timestamps as that file specifies. Traces: trace IDs listed
   per service over 10 s windows (split in half while a window returns the
   1,000-trace limit), each trace fetched once by ID, one per line. Metrics: instant
@@ -883,12 +887,14 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   healthy afterwards, the recovery was not truncated, and no flag is set.
 
 ### D-113 Run monitors record stopped containers
+- **Waiting for the owner** (owner review 5): stopped-container rows in docker_stats.csv change what the full view shows. Kept as implemented for debug runs.
 - `docker stats --no-stream` lists only running containers. The run monitor also
   runs `docker ps -a` for the compose project each sample and writes a row with the
   state and empty values for each stopped container. hostmon.py is unchanged
   (baseline sessions 2 and 3 use it).
 
 ### D-114 Reset before every run
+- **Accepted** (owner review 5: applies PLAN.md experiment protocol step 1).
 - Start any stopped container and wait up to 90 s for all to be running and
   healthy; mock_llm fault mode `none`; `pkill stress-ng` in the checker (exit 1, no
   match, is normal); normal checker policy installed, reloaded and its hash read
@@ -896,6 +902,7 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   failure stops the run before load starts.
 
 ### D-115 Jaeger restarted in the reset before every run
+- **Accepted** (owner review 5); the restart before each run stays (D-119).
 - 2026-11-29, after the first F1 debug run (an operational failure, not a
   measurement or RCA result); proposed.
 - Found: Jaeger was OOM-killed (exit 137, OOMKilled true) at its 768m limit while
@@ -915,6 +922,7 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   it is incomplete and is repeated.
 
 ### D-116 Injector and runner fixes after the F4 debug run
+- **Accepted** (owner review 5).
 - 2026-11-29, after the F4 debug run failed (an operational failure, not a
   measurement); proposed.
 - Found: `docker top <id> -o args` fails on Docker 29 ("Couldn't find PID field in
@@ -929,6 +937,7 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
 - The F4 run r_20a3604c603f4ab5 is incomplete and is repeated.
 
 ### D-117 Gateway Redis timeout 50 ms -> 200 ms (rule D-103 applied)
+- **Accepted** (owner review 5).
 - 2026-11-29, after results (baseline session 2); owner rule D-103 applied as
   written.
 - Session 2 (05:00 Warsaw, 40 rps, seed 100, `out/baseline/20261129T040000Z-session-2`
@@ -944,6 +953,7 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   13.8% under gateway CPU saturation).
 
 ### D-118 F4: stress-ng with --temp-path /tmp
+- **Accepted** (owner review 5).
 - 2026-11-29, after the F4 debug runs (no injection was confirmed in either);
   proposed. Not a fault redesign: same tool, workers, timeout and container.
 - Found: in the checker container (user `app`, working directory `/app` owned by
@@ -951,3 +961,49 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   writeable". Both F4 debug attempts therefore applied no CPU load; the second
   was correctly recorded as `injection_verified: false`.
 - Fix: `--temp-path /tmp` added to the stress-ng command (FAULTS.md updated).
+
+## Owner review 5, 2026-11-29 (after the night run)
+
+Entries in this section: 2026-11-29. Accepted: D-115 to D-118. D-109, D-110,
+D-111 and D-114 accepted as applying existing rules. D-112 and D-113 wait for the
+owner: they decide what the recordings hold, so what the methods can see.
+
+### D-119 Infrastructure headroom: toxiproxy 256m, Jaeger max_traces 25,000 and 1.5g
+- Owner; after results. Rule: infrastructure must never be the bottleneck.
+- Cites: toxiproxy OOM-killed at its 128m limit in debug runs r_535c939da3630ed0
+  (F3, 09:22:43, anon-rss 126.5 MiB) and r_71ff6dd391127cac (F4, 09:48:30,
+  anon-rss 125.1 MiB); Jaeger OOM-killed at 768m after the first F1 debug run
+  (about 50,000 traces held, D-115).
+- toxiproxy `mem_limit` 256m; Jaeger `mem_limit` 1.5g and `max_traces` 25,000. The
+  Jaeger restart before each run (D-115) stays.
+- Sum of `mem_limit` values is now 3456m (PLAN.md planned 2496m), above the
+  brief's "whole stack under ~3 GB" if that is read as the sum of limits.
+  Measured total peak use in the baselines was 813 to 911 MiB. Flagged for the
+  owner; applied as instructed.
+
+### D-120 Incident time = when the injector issues the command
+- Owner; after results (debug runs F2 and F5: the fault was in effect 0.8 to 1.1 s
+  before the confirmation).
+- `incident.json` holds `inject_issued_at` for every fault and for control runs.
+  `inject_confirmed_at` stays in ground_truth.json as before. Supersedes the
+  FAULTS.md line "Incident time given to RCA methods: inject_confirmed_at".
+- The scored fault window in FAULTS.md, `[inject_confirmed_at, revert_issued_at]`,
+  and the 120 s hold (counted from confirmation) are not changed by this; flagged
+  for the owner.
+
+### D-121 Load headroom rule (logged before the runs)
+- Owner; before results (no run at these rates yet).
+- Candidates in order: 30 rps, then 20 rps. At each candidate one F3 and one F4
+  debug run (F3's R from the D-110 rule: 8.55 rps at 30, 5.70 rps at 20).
+- A candidate passes if, in both runs:
+  1. no container is OOM-killed or restarted (container state before and after
+     the run, and cgroup `memory.events` `oom_kill` unchanged for every container);
+  2. the gateway's CPU is throttled for at most 10% of the fault window, measured
+     as the increase of cgroup `cpu.stat` `throttled_usec` over the fault window
+     divided by its length (fault window: issue of the injection to issue of the
+     revert); the share of throttled CFS periods is reported next to it;
+  3. load generator schedule lag p99 over the whole run is at most 50 ms (D-079);
+  4. trace completeness is at least 0.99 (manifest).
+- The highest passing candidate becomes the load rate. If 20 rps fails, stop and
+  report. The new rate replaces 40 rps (D-107) for every later run and baseline
+  session.

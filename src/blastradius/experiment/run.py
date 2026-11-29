@@ -214,7 +214,9 @@ async def _run_loaded(run, run_dir, deps, log, fault, reset_info, states_before,
         recorder.vmstat_csv((raw / "vmstat.txt").read_text().splitlines())
     )
     shutil.copyfile(raw / "docker_stats.csv", run_dir / "docker_stats.csv")
-    incident = gt.inject_confirmed_at or gt.inject_issued_at
+    # D-120: the incident time is when the injector issues the command; the
+    # confirmation time stays in ground_truth.json.
+    incident = gt.inject_issued_at
     (run_dir / "incident.json").write_text(json.dumps({"incident_time": incident}) + "\n")
     gt.write(run_dir)
 
@@ -323,7 +325,8 @@ def result_line(result: RunResult) -> str:
             "ok": result.ok,
             "fault_id": gt["fault_id"],
             "verified": gt["injection_verified"],
-            "incident_time": gt["inject_confirmed_at"],
+            "incident_time": gt["inject_issued_at"],
+            "inject_confirmed_at": gt["inject_confirmed_at"],
             "checks": result.checks,
         },
         default=str,
