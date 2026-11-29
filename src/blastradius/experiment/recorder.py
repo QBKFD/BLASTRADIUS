@@ -1,5 +1,5 @@
 """Recorder: the files of one run directory, as RECORDING_FORMAT.md on branch
-rca-methods specifies (R-26 there; D-112 here).
+rca-methods specifies (D-147 there; D-112 here).
 
   traces.jsonl.gz    one trace per line, each the api_v3 response for that trace
   metrics.json.gz    list of Prometheus instant-query responses with a range

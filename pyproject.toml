@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Jakub Waszczak" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "anthropic>=2.14.0",
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
     "opentelemetry-exporter-otlp-proto-http>=1.45.2",

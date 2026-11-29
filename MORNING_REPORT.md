@@ -188,5 +188,5 @@ toxiproxy (F3 0.58554, F4 0.73029, both flagged). Revert confirmation times: F1 
 2. One clean F3 and F4 debug run after those changes.
 3. Stage 2 review, then enable `--label dev` in the runner (D-111) and record the
    21 dev runs.
-4. Check the recordings with the rca-methods loader (RECORDING_FORMAT.md, R-26)
+4. Check the recordings with the rca-methods loader (RECORDING_FORMAT.md, D-147)
    before dev runs; the format was followed but not yet read back by the loader.
