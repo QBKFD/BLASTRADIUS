@@ -405,3 +405,25 @@ def test_server_lock_is_exclusive(tmp_path: Path) -> None:
         pass
     with runner.server_lock(lock, timeout_s=0.2):
         pass
+
+
+async def test_reset_restarts_jaeger_first_when_asked() -> None:
+    ctx, containers = _ctx()
+    clock = Clock()
+    order = []
+
+    async def restart():
+        order.append("jaeger")
+
+    orig = containers.state
+
+    async def state(s):
+        order.append("state")
+        return await orig(s)
+
+    containers.state = state
+    info = await reset(ctx, Toxiproxy(), clock.sleep, clock.now, restart_jaeger=restart)
+    assert info["jaeger_restarted"] is True
+    assert order[0] == "jaeger"
+    info = await reset(ctx, Toxiproxy(), clock.sleep, clock.now)
+    assert info["jaeger_restarted"] is False

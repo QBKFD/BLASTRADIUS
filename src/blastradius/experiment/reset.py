@@ -72,7 +72,14 @@ async def reset(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     monotonic: Callable[[], float] = time.monotonic,
     timeout_s: float = 90.0,
+    restart_jaeger: Callable[[], Awaitable[None]] | None = None,
 ) -> dict:
+    """`restart_jaeger` empties Jaeger's in-memory store before the run (D-115):
+    with max_traces 50,000 the store outgrows its 768m limit across runs."""
+    jaeger_restarted = False
+    if restart_jaeger is not None:
+        await restart_jaeger()
+        jaeger_restarted = True
     started = []
     for service in SERVICES:
         if (await ctx.containers.state(service)).status != "running":
@@ -110,4 +117,4 @@ async def reset(
         raise ResetError("redis FLUSHALL failed")
 
     tox = await toxiproxy.clear()
-    return {"started": started, **tox}
+    return {"jaeger_restarted": jaeger_restarted, "started": started, **tox}

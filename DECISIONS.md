@@ -894,3 +894,22 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   match, is normal); normal checker policy installed, reloaded and its hash read
   back; Redis `FLUSHALL`; every Toxiproxy toxic removed and every proxy enabled. A
   failure stops the run before load starts.
+
+### D-115 Jaeger restarted in the reset before every run
+- 2026-11-29, after the first F1 debug run (an operational failure, not a
+  measurement or RCA result); proposed.
+- Found: Jaeger was OOM-killed (exit 137, OOMKilled true) at its 768m limit while
+  the recorder listed traces after the F1 debug run. It had run since 2026-11-28
+  22:01 UTC and held every trace since then (calibration, capacity test, baseline
+  session 1, the debug run), about 50,000, the `max_traces` cap of D-019. Session
+  1 alone took it to 457 MiB, so the cap of 50,000 does not fit 768m; the STAGE1.md
+  estimate (about 6 runs) did not account for memory.
+- Fix without a config change (deploy/ stays as it was for baseline session 1):
+  the reset restarts the jaeger container and waits for its query API before each
+  run. Traces are exported after every run, so nothing is lost; the store then
+  holds one run (about 15,000 traces at 40 rps).
+- Jaeger was started again at 04:01 Warsaw time with an empty store; the smoke
+  test passed. Baseline session 2 (05:00) runs with a fresh Jaeger, session 1 ran
+  with one that had been filling for about an hour; noted for the owner.
+- The F1 debug run r_fc9fa5cffa1f5872 has no traces or metrics (export failed);
+  it is incomplete and is repeated.

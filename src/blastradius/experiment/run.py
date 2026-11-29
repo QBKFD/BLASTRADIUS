@@ -100,6 +100,7 @@ class RunDeps:
     now: Callable[[], float] = time.time
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     monotonic: Callable[[], float] = time.monotonic
+    restart_jaeger: Callable[[], Awaitable[None]] | None = None
 
 
 @dataclass
@@ -136,7 +137,9 @@ async def run_one(run: PlannedRun, root: Path, deps: RunDeps) -> RunResult:
     ]
 
     log.write(f"reset start run {run.run_id} label {run.label}")
-    reset_info = await reset(deps.ctx, deps.toxiproxy, deps.sleep, deps.monotonic)
+    reset_info = await reset(
+        deps.ctx, deps.toxiproxy, deps.sleep, deps.monotonic, restart_jaeger=deps.restart_jaeger
+    )
     log.write(f"reset done {json.dumps(reset_info)}")
     states_before = await deps.exporter.container_states()
 
@@ -363,6 +366,7 @@ def main() -> None:
                 rate=args.rate,
                 f3_rps=args.f3_rps,
                 repo=repo,
+                restart_jaeger=server.jaeger_restarter(http),
             )
 
     runs = fixed_order(args.seed, args.faults.split(","), args.label)

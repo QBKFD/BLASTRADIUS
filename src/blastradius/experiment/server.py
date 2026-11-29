@@ -122,3 +122,34 @@ def git_sha(repo: Path) -> str:
         cwd=repo, capture_output=True, text=True,
     ).stdout.strip()  # fmt: skip
     return sha + ("-dirty" if dirty else "")
+
+
+class JaegerNotReady(RuntimeError):
+    pass
+
+
+def jaeger_restarter(http: httpx.AsyncClient, timeout_s: float = 60.0):
+    """Restart the jaeger container and wait until its query API answers."""
+
+    async def restart() -> None:
+        proc = await asyncio.create_subprocess_exec(
+            *COMPOSE, "restart", "jaeger",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )  # fmt: skip
+        _, err = await proc.communicate()
+        if proc.returncode != 0:
+            raise JaegerNotReady(f"restart failed: {err.decode()[-300:]}")
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_s
+        while loop.time() < deadline:
+            try:
+                resp = await http.get(JAEGER + "/api/v3/services", timeout=2.0)
+                if resp.status_code == 200:
+                    await asyncio.sleep(3.0)  # OTLP receiver starts with the query API
+                    return
+            except httpx.HTTPError:
+                pass
+            await asyncio.sleep(1.0)
+        raise JaegerNotReady("query API not answering after restart")
+
+    return restart
