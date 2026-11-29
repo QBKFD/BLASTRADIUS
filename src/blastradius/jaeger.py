@@ -88,7 +88,8 @@ class JaegerClient:
         resp.raise_for_status()
         return list(resp.json().get("services", []))
 
-    def find_traces(self, service: str, start: float, end: float, limit: int = 100) -> list[Span]:
+    def find_traces_raw(self, service: str, start: float, end: float, limit: int = 100) -> dict:
+        """The api_v3 response as returned; an empty result if no traces matched."""
         params = {
             "query.service_name": service,
             "query.start_time_min": rfc3339(start),
@@ -97,11 +98,30 @@ class JaegerClient:
         }
         resp = self.client.get(self.base_url + "/api/v3/traces", params=params)
         if resp.status_code == 404:  # no traces in the window
-            return []
+            return {"result": {"resourceSpans": []}}
         resp.raise_for_status()
-        return spans_from_result(resp.json())
+        return resp.json()
+
+    def find_traces(self, service: str, start: float, end: float, limit: int = 100) -> list[Span]:
+        return spans_from_result(self.find_traces_raw(service, start, end, limit))
 
     def get_trace(self, trace_id: str) -> list[Span]:
         resp = self.client.get(self.base_url + f"/api/v3/traces/{trace_id}")
         resp.raise_for_status()
         return spans_from_result(resp.json())
+
+    def get_trace_raw(self, trace_id: str) -> dict:
+        """One trace as the api_v3 response, unchanged."""
+        resp = self.client.get(self.base_url + f"/api/v3/traces/{trace_id}")
+        resp.raise_for_status()
+        return resp.json()
+
+
+def trace_ids(payload: dict) -> set[str]:
+    """Distinct trace IDs in an api_v3 traces response."""
+    return {
+        sp["traceId"]
+        for rs in payload.get("result", {}).get("resourceSpans", [])
+        for ss in rs.get("scopeSpans", [])
+        for sp in ss.get("spans", [])
+    }
