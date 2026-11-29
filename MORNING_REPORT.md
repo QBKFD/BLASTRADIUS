@@ -17,8 +17,8 @@ committed). Every decision is in DECISIONS.md (D-100 to D-117).
   9, 11) before any dev or test run.
 - Baseline: session 1 PASS (50 ms Redis timeout), session 2 FAIL on the Redis
   rule (0.177%), rule D-103 applied (timeout 200 ms), session 2b PASS with 0
-  Redis-step 503s. Session 3 is scheduled for 11:00 at 200 ms. CPU steal stayed
-  at or below 1% all night.
+  Redis-step 503s, session 3 (11:00) PASS with 4 (0.017%). CPU steal stayed at
+  or below 2%.
 - Fixed on the way: a Jaeger OOM (D-115), a `docker top` incompatibility
   (D-116) and the F4 stress-ng abort (D-118).
 
@@ -53,18 +53,22 @@ did not saturate; see NEEDS JAKUB 1.
 
 | | Session 1 | Session 2 | Session 2b | Session 3 |
 |---|---|---|---|---|
-| Start | 28 Nov 23:47 | 29 Nov 05:00 | 29 Nov 05:13 | 29 Nov 11:00 (scheduled) |
+| Start | 28 Nov 23:47 | 29 Nov 05:00 | 29 Nov 05:13 | 29 Nov 11:00 |
 | Redis timeout | 50 ms | 50 ms | 200 ms | 200 ms |
-| Result | PASS | FAIL (Redis rule) | PASS | pending at the time of writing |
-| Redis-step 503 | 21 / 23763 = 0.088% | 42 / 23763 = 0.177% | 0 / 23763 | |
-| Trace completeness | 1.00000 | 1.00000 | 1.00000 | |
-| Loadgen lag p99 ms | 3.50 | 3.84 | 3.45 | |
-| Gateway span p50/p95/p99 ms | 323.73/708.44/974.82 | 330.70/723.37/992.74 | 321.98/706.68/972.82 | |
-| Checker span p50/p95/p99 ms | 5.55/9.96/16.73 | 6.10/11.71/23.31 | 5.43/9.59/16.32 | |
-| mock_llm span p50/p95/p99 ms | 303.27/684.34/948.80 | 303.71/686.51/953.34 | 302.94/684.02/948.61 | |
-| CV per-minute p95, gateway / checker / mock_llm / Redis client | 0.018 / 0.073 / 0.021 / 0.156 | 0.028 / 0.067 / 0.020 / 0.201 | 0.024 / 0.032 / 0.021 / 0.110 | |
-| Steal mean / max | 0.002% / 1% | 0.005% / 1% | 0.000% / 0% | |
-| Total RAM peak (docker stats) | 907.3 MiB | 910.7 MiB | 874.7 MiB | |
+| Result | PASS | FAIL (Redis rule) | PASS | PASS |
+| Redis-step 503 | 21 / 23763 = 0.088% | 42 / 23763 = 0.177% | 0 / 23763 | 4 / 23763 = 0.017% |
+| Trace completeness | 1.00000 | 1.00000 | 1.00000 | 1.00000 |
+| Loadgen lag p99 ms | 3.50 | 3.84 | 3.45 | 4.39 |
+| Gateway span p50/p95/p99 ms | 323.73/708.44/974.82 | 330.70/723.37/992.74 | 321.98/706.68/972.82 | 339.14/744.50/1036.93 |
+| Checker span p50/p95/p99 ms | 5.55/9.96/16.73 | 6.10/11.71/23.31 | 5.43/9.59/16.32 | 6.51/13.74/28.32 |
+| mock_llm span p50/p95/p99 ms | 303.27/684.34/948.80 | 303.71/686.51/953.34 | 302.94/684.02/948.61 | 303.76/686.51/951.27 |
+| CV per-minute p95, gateway / checker / mock_llm / Redis client | 0.018 / 0.073 / 0.021 / 0.156 | 0.028 / 0.067 / 0.020 / 0.201 | 0.024 / 0.032 / 0.021 / 0.110 | 0.045 / 0.150 / 0.024 / 0.385 |
+| Steal mean / max | 0.002% / 1% | 0.005% / 1% | 0.000% / 0% | 0.077% / 2% |
+| Total RAM peak (docker stats) | 907.3 MiB | 910.7 MiB | 874.7 MiB | 813.2 MiB |
+
+Session 3 is the noisiest of the passing sessions (gateway p99 +64 ms against 2b,
+Redis client span p99 41.4 ms against 18.0, CV of per-minute p95 higher for every
+service, host idle 61.4% against 67.4%); steal stayed at or below 2%.
 
 Session 1 ran with toxiproxy at 64m (peak 96.7% of it), without the server lock,
 and with a Jaeger that had been filling since 22:01. Sessions 2 and 2b ran with
