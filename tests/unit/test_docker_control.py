@@ -46,7 +46,10 @@ def test_parse_inspect_state() -> None:
 
 
 def test_parse_top_drops_header() -> None:
-    out = "COMMAND\npython -m blastradius.checker\nstress-ng --cpu 2 --timeout 150s\n"
+    out = (
+        "PID   COMMAND\n4425  python -m blastradius.checker\n"
+        "9001  stress-ng --cpu 2 --timeout 150s\n"
+    )
     assert parse_top(out) == ["python -m blastradius.checker", "stress-ng --cpu 2 --timeout 150s"]
 
 
@@ -86,14 +89,14 @@ async def test_state_and_top_resolve_container_id() -> None:
         {
             "ps -a -q checker": CommandResult(0, "abc123\n", ""),
             "inspect abc123": CommandResult(0, _inspect("exited", 137), ""),
-            "top abc123": CommandResult(0, "COMMAND\nstress-ng\n", ""),
+            "top abc123": CommandResult(0, "PID COMMAND\n12 stress-ng\n", ""),
         }
     )
     control = ComposeControl(runner)
     assert (await control.state("checker")).exit_code == 137
     assert await control.top("checker") == ["stress-ng"]
     assert ["docker", "inspect", "abc123"] in runner.calls
-    assert ["docker", "top", "abc123", "-o", "args"] in runner.calls
+    assert ["docker", "top", "abc123", "-o", "pid,args"] in runner.calls
 
 
 async def test_container_id_requires_exactly_one() -> None:

@@ -427,3 +427,24 @@ async def test_reset_restarts_jaeger_first_when_asked() -> None:
     assert order[0] == "jaeger"
     info = await reset(ctx, Toxiproxy(), clock.sleep, clock.now)
     assert info["jaeger_restarted"] is False
+
+
+async def test_run_one_stops_monitors_once_on_error(tmp_path: Path) -> None:
+    deps, _, _ = _deps(tmp_path)
+    stops = []
+
+    class CountingMonitors(Monitors):
+        def stop(self):
+            stops.append(1)
+            super().stop()
+
+    async def boom(*a, **k):
+        raise RuntimeError("export failed")
+
+    deps.monitors = CountingMonitors
+    deps.exporter.export = boom
+    (run,) = sched.fixed_order(5, ["F1"], "debug")
+    with pytest.raises(RuntimeError, match="export failed"):
+        await runner.run_one(run, tmp_path / "rec", deps)
+    assert stops == [1]
+    assert "run aborted" in (tmp_path / "rec" / run.run_id / "injector.log").read_text()

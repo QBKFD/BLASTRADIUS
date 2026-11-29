@@ -122,6 +122,17 @@ class InjectorLog:
             f.write(f"{utc_iso(self.now())} {message}\n")
 
 
+class _StopOnce:
+    def __init__(self, monitors: Monitors) -> None:
+        self.monitors = monitors
+        self.stopped = False
+
+    def stop(self) -> None:
+        if not self.stopped:
+            self.stopped = True
+            self.monitors.stop()
+
+
 def raw_dir(run_dir: Path) -> Path:
     """Monitor output, kept next to the run directory, not inside it, so the run
     directory holds exactly the files of RECORDING_FORMAT.md."""
@@ -143,7 +154,17 @@ async def run_one(run: PlannedRun, root: Path, deps: RunDeps) -> RunResult:
     log.write(f"reset done {json.dumps(reset_info)}")
     states_before = await deps.exporter.container_states()
 
-    monitors = deps.monitors(raw_dir(run_dir)).start()
+    monitors = _StopOnce(deps.monitors(raw_dir(run_dir)).start())
+    try:
+        return await _run_loaded(run, run_dir, deps, log, fault, reset_info, states_before,
+                                 monitors)  # fmt: skip
+    except BaseException as exc:
+        monitors.stop()
+        log.write(f"run aborted: {type(exc).__name__}: {exc}")
+        raise
+
+
+async def _run_loaded(run, run_dir, deps, log, fault, reset_info, states_before, monitors):
     load_start = deps.now()
     handle = await deps.loadgen.start(run, deps.rate)
     load_end_planned = load_start + run.loadgen_duration_s
@@ -166,7 +187,6 @@ async def run_one(run: PlannedRun, root: Path, deps: RunDeps) -> RunResult:
             verify_timeout_s=VERIFY_TIMEOUT_S,
         )
     except RevertError as exc:
-        monitors.stop()
         exc.record.write(run_dir)
         log.write(f"revert not confirmed: {exc}; runner stops")
         raise

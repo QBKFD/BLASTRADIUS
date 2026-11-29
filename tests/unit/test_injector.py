@@ -293,3 +293,18 @@ async def test_exec_redis_probe() -> None:
     assert await probe.ping() is True
     await containers.stop("redis")
     assert await probe.ping() is False
+
+
+async def test_execute_reverts_when_verify_raises(system) -> None:
+    ctx, containers, *_ = system
+
+    class VerifyRaises(F.CheckerCpuPressure):
+        async def verify(self, ctx) -> bool:
+            raise RuntimeError("docker top failed")
+
+    t = FakeTime()
+    with pytest.raises(RuntimeError, match="docker top failed"):
+        await execute(VerifyRaises(), ctx, "r_z", 120, "sha", now=t.now, sleep=t.sleep,
+                      monotonic=t.now)  # fmt: skip
+    assert ("exec", "checker", ["pkill", "stress-ng"]) in containers.calls
+    assert not any("stress-ng" in p for p in containers.procs["checker"])

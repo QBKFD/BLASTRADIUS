@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from collections.abc import Awaitable, Callable
 
@@ -64,10 +65,18 @@ async def execute(
         injector_git_sha=git_sha,
     )
     record.inject_issued_at = utc_iso(now())
-    await fault.inject(ctx)
-    record.injection_verified = await poll(
-        lambda: fault.verify(ctx), verify_timeout_s, poll_interval_s, sleep, monotonic
-    )
+    try:
+        await fault.inject(ctx)
+        record.injection_verified = await poll(
+            lambda: fault.verify(ctx), verify_timeout_s, poll_interval_s, sleep, monotonic
+        )
+    except Exception:
+        # Inject or verify failed with an error, not a False: revert at once
+        # (best effort) so the fault does not stay in, then let the error stop the
+        # runner.
+        with contextlib.suppress(Exception):
+            await fault.revert(ctx)
+        raise
     if record.injection_verified:
         record.inject_confirmed_at = utc_iso(now())
 

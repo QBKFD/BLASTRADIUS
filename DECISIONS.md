@@ -913,3 +913,17 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   with one that had been filling for about an hour; noted for the owner.
 - The F1 debug run r_fc9fa5cffa1f5872 has no traces or metrics (export failed);
   it is incomplete and is repeated.
+
+### D-116 Injector and runner fixes after the F4 debug run
+- 2026-11-29, after the F4 debug run failed (an operational failure, not a
+  measurement); proposed.
+- Found: `docker top <id> -o args` fails on Docker 29 ("Couldn't find PID field in
+  ps output"). F4's verify raised, the runner stopped with stress-ng running and no
+  revert; stress-ng ended on its own 150 s timeout (checked: none left, stack
+  healthy, smoke test passed at 04:42).
+- Fixes: `docker top <id> -o pid,args`, PID column dropped when parsed. If inject or
+  verify raises (not a False), the injector reverts at once, best effort, then
+  re-raises, so a fault never stays in after an error. The runner stops its
+  monitors exactly once on any error and logs "run aborted" in injector.log. An
+  error still stops the batch.
+- The F4 run r_20a3604c603f4ab5 is incomplete and is repeated.

@@ -59,9 +59,11 @@ def parse_inspect_state(inspect_json: str) -> ContainerState:
 
 
 def parse_top(output: str) -> list[str]:
-    """Process command lines from `docker top <id> -o args`: header dropped."""
-    lines = [ln.rstrip() for ln in output.splitlines() if ln.strip()]
-    return lines[1:]
+    """Process command lines from `docker top <id> -o pid,args`: header and PID
+    column dropped. Docker needs a PID column in the ps options; `-o args` alone
+    fails with "Couldn't find PID field in ps output"."""
+    lines = [ln.strip() for ln in output.splitlines() if ln.strip()]
+    return [ln.split(None, 1)[1] if " " in ln else "" for ln in lines[1:]]
 
 
 class ComposeControl:
@@ -113,5 +115,5 @@ class ComposeControl:
 
     async def top(self, service: str) -> list[str]:
         cid = await self.container_id(service)
-        res = await self._ok(["docker", "top", cid, "-o", "args"])
+        res = await self._ok(["docker", "top", cid, "-o", "pid,args"])
         return parse_top(res.stdout)
