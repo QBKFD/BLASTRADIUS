@@ -44,6 +44,7 @@ from blastradius.experiment.schedule import (
     SETTLE_S,
     VERIFY_TIMEOUT_S,
     PlannedRun,
+    build_schedule,
     fixed_order,
     new_run_id,
 )
@@ -411,6 +412,36 @@ async def run_batch(
     return results
 
 
+DEV_SEEDS = range(10_000, 20_000)  # D-165
+TEST_SEEDS = range(20_000, 30_000)
+
+
+def check_label_seed(label: str, seed: int) -> None:
+    """D-165: dev runs only with dev seeds; test runs are not enabled yet."""
+    if label == "test":
+        raise SystemExit("test runs are not enabled (D-042: freeze first)")
+    if label == "dev" and seed not in DEV_SEEDS:
+        raise SystemExit(f"dev runs need a dev seed (10000 to 19999), got {seed}")
+    if label == "debug" and (seed in DEV_SEEDS or seed in TEST_SEEDS):
+        raise SystemExit(f"debug runs must not use dev or test seeds, got {seed}")
+
+
+def parse_counts(text: str) -> dict[str, int]:
+    out = {}
+    for item in text.split(","):
+        name, _, n = item.partition("=")
+        out[name.strip()] = int(n)
+    return out
+
+
+def write_schedule(runs: list[PlannedRun], root: Path, seed: int) -> Path:
+    """The seeded order, written before the first run; outside every run directory."""
+    path = root / ".schedule" / f"seed-{seed}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps([dataclasses.asdict(r) for r in runs], indent=1) + "\n")
+    return path
+
+
 def main() -> None:
     import contextlib
 
@@ -421,15 +452,16 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(prog="blastradius.experiment.run")
     parser.add_argument("--label", required=True, choices=["debug", "dev", "test"])
-    parser.add_argument("--faults", required=True, help="comma list, e.g. F1,F2,control")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--faults", help="fixed order, comma list, e.g. F1,F2,control")
+    group.add_argument("--counts", help="seeded order (D-030), e.g. F1=5,F2=5,control=5")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--rate", type=float, required=True)
     parser.add_argument("--f3-rps", type=float, required=True)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--deadline", default=None, help="ISO UTC; no run starts that ends later")
     args = parser.parse_args()
-    if args.label != "debug":
-        raise SystemExit("only debug runs are enabled before the stage 2 review")
+    check_label_seed(args.label, args.seed)
 
     repo = Path.cwd()
     sha = server.git_sha(repo)
@@ -451,7 +483,11 @@ def main() -> None:
                 probe_proxies=server.proxy_prober(ToxiproxyApi(http)),
             )
 
-    runs = fixed_order(args.seed, args.faults.split(","), args.label)
+    if args.counts:
+        runs = build_schedule(args.seed, parse_counts(args.counts), args.label)
+        write_schedule(runs, args.root, args.seed)
+    else:
+        runs = fixed_order(args.seed, args.faults.split(","), args.label)
     deadline = parse_utc(args.deadline) if args.deadline else None
     asyncio.run(run_batch(runs, args.root, make_deps, deadline))
 

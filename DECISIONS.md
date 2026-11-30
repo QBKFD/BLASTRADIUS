@@ -1552,3 +1552,22 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   stops.
 - A stall inside the recording window (D-162) stays in the data.
 
+
+## Night plan 2, 2026-11-30
+
+### D-165 Seed ranges for dev and test; dev order seed 10001
+- 2026-11-30 23:05, before results (no dev run recorded yet); proposed (PLAN.md
+  says "dev seeds" but defines none). Flagged for the owner.
+- Schedule seeds: dev 10000 to 19999, test 20000 to 29999. Debug runs used 900 to
+  907. Each run's load seed and baseline jitter come from the schedule seed and
+  run index (D-109), so dev and test runs never share them by construction.
+- The runner refuses `--label dev` with a seed outside the dev range and still
+  refuses `--label test`.
+- Tonight's dev batch: schedule seed 10001; its seeded order (D-030) is written
+  to `recordings/dev/.schedule/seed-10001.json` on the server before the first run.
+
+### D-166 Dev set: 5 runs per fault plus 5 controls
+- Owner (night plan 2). 35 dev runs at 30 rps (D-155), label "dev", replacing the
+  3 per fault plus 3 controls of D-031 for the dev set. The test set count is
+  unchanged. A run whose reset fails is rerun with the same seed (D-164); no run
+  is dropped because of its symptoms.

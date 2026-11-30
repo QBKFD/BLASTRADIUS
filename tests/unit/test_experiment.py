@@ -599,3 +599,22 @@ async def test_run_batch_reruns_a_failed_reset_with_the_same_seed(
     lines = (tmp_path / "rec" / "runs.jsonl").read_text().splitlines()
     assert json.loads(lines[0])["reset_failed"] == first.run_id
     assert json.loads(lines[1])["run_id"] == second.run_id
+
+
+def test_label_seed_guard() -> None:
+    runner.check_label_seed("dev", 10001)
+    runner.check_label_seed("debug", 907)
+    for label, seed in (("dev", 905), ("dev", 20001), ("test", 20001), ("debug", 10001)):
+        with pytest.raises(SystemExit):
+            runner.check_label_seed(label, seed)
+
+
+def test_counts_schedule_is_seeded_and_written(tmp_path: Path) -> None:
+    counts = runner.parse_counts("F1=5,F2=5,F3=5,F4=5,F5=5,F6=5,control=5")
+    assert sum(counts.values()) == 35
+    runs = sched.build_schedule(10001, counts, "dev")
+    again = sched.build_schedule(10001, counts, "dev")
+    assert [r.fault_id for r in runs] == [r.fault_id for r in again]
+    path = runner.write_schedule(runs, tmp_path, 10001)
+    data = json.loads(path.read_text())
+    assert len(data) == 35 and path.parent.name == ".schedule"
