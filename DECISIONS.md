@@ -1571,3 +1571,38 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   3 per fault plus 3 controls of D-031 for the dev set. The test set count is
   unchanged. A run whose reset fails is rerun with the same seed (D-164); no run
   is dropped because of its symptoms.
+
+### D-167 Tuning procedure for the rule baseline and the statistical method
+- Owner (night plan 2, task 3); details proposed. Written 2026-11-30 23:15,
+  before any dev accuracy was computed or seen (the dev batch is still
+  recording; no method has been run on a dev recording).
+- Data: the dev runs of D-166 (label "dev", order seed 10001). Runs with
+  `injection_verified` false are dropped (D-149) and listed. Views cut at incident
+  time + 120 s (D-133), the default and primary evidence window.
+- Done separately for each method (rules, statistical) and each view (full,
+  app-only): four independent searches. The app-only search does not look at the
+  full-view result.
+- Grid (cartesian product, values in the order listed; every parameter not listed
+  stays at its default):
+  - rules (`RuleParams`): share_rise {0.1, 0.2, 0.3, 0.5}; served_ratio_max
+    {0.1, 0.2, 0.3}; throttle_rise {0.05, 0.1, 0.2}; latency_ratio {1.5, 2.0,
+    3.0}; cpu_ratio {1.5, 2.0, 3.0}. 324 settings. Fixed at default: baseline_s
+    100, gap_s 5, present_max 0.2, up_max 0.5, cpu_min_pct 50, mem_frac 0.9.
+  - statistical (`StatParams`): z_threshold {2.0, 2.5, 3.0, 4.0, 5.0}; bin_s {5,
+    10, 20}; share_sd_floor {0.01, 0.02, 0.05}; rel_sd_floor {0.02, 0.05, 0.1}.
+    135 settings. Fixed at default: baseline_s 100, gap_s 5, min_bin_fraction
+    0.5, min_baseline_bins 3, time_sd_floor_s 0.001, cpu_sd_floor_pct 1.0.
+  - Feature parameters (`FeatureParams`) stay at their defaults for both methods.
+- Score of a setting: top-1 component accuracy over the dev fault runs (D-148).
+  A method error on a run counts as wrong (D-149).
+- Selection, in order: (1) highest top-1 component accuracy; (2) fewest false
+  alarms on the dev controls (top-1 not "none"); (3) simpler setting = fewest
+  parameters different from their defaults; (4) earliest in the grid order above.
+- Reported for each search: the chosen setting; its top-1 and top-3 component and
+  pair accuracies, per fault and pooled, with Wilson CIs; false alarms; the default
+  setting's numbers for reference; the number of settings tied at the best
+  accuracy. Descriptive only, no further tuning: per-fault breakdown and a
+  leave-one-run-out estimate (for each dev run, select on the other runs with the
+  same rule and score the held-out run).
+- The random baseline is not tuned. The LLM method is not touched (night plan 2,
+  task 5). Nothing is frozen by this procedure (D-042 freeze is a separate step).
