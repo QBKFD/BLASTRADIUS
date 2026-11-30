@@ -869,7 +869,7 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   stage 2.
 
 ### D-112 Recorder follows RECORDING_FORMAT.md (rca-methods, D-147)
-- **Waiting for the owner** (owner review 5): decides what the recordings hold, so what the methods can see (recording window, manifest extras). Kept as implemented for debug runs.
+- **Accepted with a guard by D-163** (owner review 7).
 - Files, columns and timestamps as that file specifies. Traces: trace IDs listed
   per service over 10 s windows (split in half while a window returns the
   1,000-trace limit), each trace fetched once by ID, one per line. Metrics: instant
@@ -888,7 +888,7 @@ proposed during the unattended night run (NIGHT_PLAN.md task 3).
   healthy afterwards, the recovery was not truncated, and no flag is set.
 
 ### D-113 Run monitors record stopped containers
-- **Waiting for the owner** (owner review 5): stopped-container rows in docker_stats.csv change what the full view shows. Kept as implemented for debug runs.
+- **Accepted** (owner review 7).
 - `docker stats --no-stream` lists only running containers. The run monitor also
   runs `docker ps -a` for the compose project each sample and writes a row with the
   state and empty values for each stopped container. hostmon.py is unchanged
@@ -1500,6 +1500,11 @@ All entries below: 2026-11-29, owner, before any dev recording.
   before D-158. It had 0 Redis-step 503s, so no timed-out Redis span exists in it,
   but its image differs. Sessions B (18:00) and C (2026-11-30 07:00) run after the
   fix.
+- Results (after results, recorded 2026-11-30): B (2026-11-29 18:00) PASS, 17913
+  scored, Redis-step 503 0, loadgen lag p99 3.69 ms, steal mean 0.020% max 1%,
+  trace completeness 1.0, total RAM peak 733.6 MiB. C (2026-11-30 07:00) PASS,
+  17913 scored, Redis-step 503 0, lag p99 3.14 ms, steal mean 0% max 0%, trace
+  completeness 1.0, total RAM peak 966.7 MiB.
 
 ### D-162 F2 and F5 keep their injection; Toxiproxy stale-DNS stall documented; F4 symptoms revised
 - Owner. F2 and F5 keep stopping or killing the container (it keeps the full-view
@@ -1514,4 +1519,36 @@ All entries below: 2026-11-29, owner, before any dev recording.
 - F4's expected symptoms in FAULTS.md now say: checker span median about 1.3
   times, p95 about 6 times (revised after debug run r_a7d0fb858bb3f6ce). The fault
   is unchanged.
+
+## Owner review 7, 2026-11-30
+
+All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
+
+### D-163 D-112 accepted, with a whitelist guard on what methods read
+- Methods may read only: the incident time (`incident.json`), the topology
+  description (`rca/topology.py`), the settle marker (`manifest.phases.settle_end`)
+  and the view data (traces, metrics, loadgen requests without `prompt_id` and
+  `prompt_label`, and in the full view docker_stats and vmstat). The loader also
+  reads `manifest.loadgen_timeout_s` to know when a timed-out request becomes
+  visible (D-149 cuts); it does not reach the methods as a value.
+- Manifest extras (`run` timing, `reset`, `loadgen`, `export`, `checks`, `label`,
+  `flags`, `trace_completeness`, images, config hashes, seeds) are for the scorer
+  and audits only. `rca/recording.py` lists the whitelisted manifest fields in
+  `METHOD_MANIFEST_FIELDS`.
+- Tests: changing every manifest extra leaves the view unchanged; a fault run and
+  a control run with the same seed give views with the same field sets (view and
+  each record type) and the same timings relative to the incident (settle marker,
+  view end, data start); the runner writes the same manifest keys for a fault run
+  and a control run.
+
+### D-164 Reset waits for every Toxiproxy proxy to answer before load starts
+- Owner. Before load starts, every Toxiproxy proxy must answer a test connection
+  within 1 s (from inside the compose network: Redis PING through the redis proxy,
+  `GET /healthz` through the gateway, checker and llm proxies). The reset retries
+  for up to 120 s; if a proxy still does not answer, the run fails before
+  recording (no load, no injection) and is run again with the same seed (same
+  load seed and baseline jitter, new run id); the failed attempt's injector.log is
+  kept under `<root>/.reset-failed/`. After 3 failed attempts for one run the batch
+  stops.
+- A stall inside the recording window (D-162) stays in the data.
 

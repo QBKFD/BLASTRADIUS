@@ -153,3 +153,53 @@ def jaeger_restarter(http: httpx.AsyncClient, timeout_s: float = 60.0):
         raise JaegerNotReady("query API not answering after restart")
 
     return restart
+
+
+# D-164: a test connection through every Toxiproxy proxy, from inside the compose
+# network (only the gateway proxy is published on the host). 1 s per proxy.
+PROBE_SCRIPT = r"""
+import json, socket, sys, time
+out = {}
+host = sys.argv[2] if len(sys.argv) > 2 else "toxiproxy"
+for name, port in json.loads(sys.argv[1]):
+    redis = name == "redis"
+    msg = b"*1\r\n$4\r\nPING\r\n" if redis else b"GET /healthz HTTP/1.0\r\nHost: p\r\n\r\n"
+    want = b"+PONG" if redis else b" 200 "
+    deadline = time.monotonic() + 1.0
+    ok = False
+    try:
+        s = socket.create_connection((host, port), timeout=1.0)
+        s.settimeout(max(0.01, deadline - time.monotonic()))
+        s.sendall(msg)
+        data = b""
+        while want not in data and time.monotonic() < deadline:
+            chunk = s.recv(256)
+            if not chunk:
+                break
+            data += chunk
+        ok = want in data and time.monotonic() <= deadline
+        s.close()
+    except OSError:
+        ok = False
+    out[name] = ok
+print(json.dumps(out))
+"""
+
+
+def proxy_prober(toxiproxy):
+    async def probe() -> dict[str, bool]:
+        proxies = await toxiproxy.proxies()
+        targets = [
+            [name, int(p["listen"].rsplit(":", 1)[1])] for name, p in sorted(proxies.items())
+        ]
+        proc = await asyncio.create_subprocess_exec(
+            *COMPOSE, "exec", "-T", "loadgen", "python", "-c", PROBE_SCRIPT, json.dumps(targets),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )  # fmt: skip
+        out, _ = await proc.communicate()
+        try:
+            return {k: bool(v) for k, v in json.loads(out.decode()).items()}
+        except (ValueError, AttributeError):
+            return {name: False for name, _ in targets}
+
+    return probe

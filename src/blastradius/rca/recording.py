@@ -350,9 +350,16 @@ def load_vmstat(path: Path) -> list[VmstatRow]:
 # Views
 
 
+# D-163: the only manifest fields the loader reads. Methods get the settle marker
+# (View.settle_end); the loadgen timeout only decides when a timed-out request
+# becomes visible in a cut. Every other manifest field (run timing, reset, loadgen,
+# export, checks, label, flags, images, seeds) is for the scorer and audits only.
+METHOD_MANIFEST_FIELDS = ("phases.settle_end", "loadgen_timeout_s")
+
+
 @dataclass(frozen=True)
 class RunMeta:
-    """The only manifest fields a view uses."""
+    """The only manifest fields a view uses (METHOD_MANIFEST_FIELDS)."""
 
     settle_end: float | None
     loadgen_timeout_s: float

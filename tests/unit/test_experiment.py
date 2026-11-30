@@ -472,3 +472,130 @@ def test_run_manifest_reports_memory_peaks(tmp_path: Path) -> None:
     result = asyncio.run(runner.run_one(run, tmp_path / "rec", deps))
     checks = json.loads((result.run_dir / "manifest.json").read_text())["checks"]
     assert "memory_peak_mib" in checks and "memory_total_peak_mib" in checks
+
+
+def _key_paths(obj, prefix="") -> set[str]:
+    if isinstance(obj, dict):
+        out = set()
+        for k, v in obj.items():
+            out |= {f"{prefix}{k}"} | _key_paths(v, f"{prefix}{k}.")
+        return out
+    return set()
+
+
+def test_fault_and_control_runs_same_manifest_keys_and_timing(tmp_path: Path) -> None:
+    """D-163: a fault run and a control run with the same seed differ in no manifest
+    key and in no timing a method can read (settle marker relative to incident)."""
+    import asyncio
+
+    from blastradius.rca.recording import load_incident_time, load_run_meta
+
+    results = {}
+    for fault in ("F5", "control"):
+        deps, _, _ = _deps(tmp_path / fault)
+        (run,) = sched.fixed_order(9, [fault], "dev")
+        results[fault] = asyncio.run(runner.run_one(run, tmp_path / fault / "rec", deps))
+    m = {k: json.loads((r.run_dir / "manifest.json").read_text()) for k, r in results.items()}
+    assert _key_paths(m["F5"]) - {"checks.container_changes"} == _key_paths(m["control"]) - {
+        "checks.container_changes"
+    }
+    rel = {}
+    for k, r in results.items():
+        meta = load_run_meta(r.run_dir)
+        rel[k] = (meta.settle_end - load_incident_time(r.run_dir), meta.loadgen_timeout_s)
+    assert rel["F5"][0] == pytest.approx(rel["control"][0], abs=0.01)
+    assert rel["F5"][1] == rel["control"][1]
+
+
+async def test_reset_waits_for_proxies_then_passes() -> None:
+    ctx, _ = _ctx()
+    clock = Clock()
+    calls = []
+
+    async def probe():
+        calls.append(clock.t)
+        return {"redis": len(calls) >= 4, "checker": True}
+
+    info = await reset(ctx, Toxiproxy(), clock.sleep, clock.now, probe_proxies=probe)
+    assert len(calls) == 4
+    assert info["proxies_answered_after_s"] == pytest.approx(3.0)
+
+
+async def test_reset_fails_if_a_proxy_never_answers() -> None:
+    ctx, _ = _ctx()
+    clock = Clock()
+
+    async def probe():
+        return {"redis": False, "checker": True}
+
+    with pytest.raises(ResetError, match="redis"):
+        await reset(ctx, Toxiproxy(), clock.sleep, clock.now, probe_proxies=probe)
+    assert clock.t - T0 >= 120.0
+
+
+async def test_probe_script_against_local_servers() -> None:
+    import asyncio
+    import sys
+
+    from blastradius.experiment.server import PROBE_SCRIPT
+
+    async def redis_like(reader, writer):
+        await reader.read(64)
+        writer.write(b"+PONG\r\n")
+        await writer.drain()
+        writer.close()
+
+    async def http_ok(reader, writer):
+        await reader.read(256)
+        writer.write(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
+        await writer.drain()
+        writer.close()
+
+    async def silent(reader, writer):
+        await asyncio.sleep(5)
+
+    servers = [await asyncio.start_server(h, "127.0.0.1", 0) for h in (redis_like, http_ok, silent)]
+    ports = [s.sockets[0].getsockname()[1] for s in servers]
+    targets = json.dumps([["redis", ports[0]], ["gateway", ports[1]], ["checker", ports[2]]])
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", PROBE_SCRIPT, targets, "127.0.0.1", stdout=asyncio.subprocess.PIPE
+    )
+    out, _ = await proc.communicate()
+    for s in servers:
+        s.close()
+    assert json.loads(out) == {"redis": True, "gateway": True, "checker": False}
+
+
+async def test_run_batch_reruns_a_failed_reset_with_the_same_seed(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import contextlib
+
+    calls = []
+
+    async def fake_run_one(run, root, deps):
+        calls.append(run)
+        (root / run.run_id).mkdir()
+        (root / run.run_id / "injector.log").write_text("reset start\n")
+        if len(calls) == 1:
+            raise ResetError("toxiproxy proxies not answering after 120 s: ['redis']")
+        from blastradius.injector.ground_truth import GroundTruth
+
+        gt = GroundTruth(run.run_id, "F1", "llm_outage_503", "easy", "mock_llm", "error_responses")
+        return runner.RunResult(run.run_id, root / run.run_id, gt, {}, True)
+
+    @contextlib.asynccontextmanager
+    async def make_deps():
+        yield None
+
+    monkeypatch.setattr(runner, "run_one", fake_run_one)
+    runs = sched.fixed_order(3, ["F1"], "dev")
+    results = await runner.run_batch(runs, tmp_path / "rec", make_deps, None, tmp_path / "lock")
+    assert len(calls) == 2 and len(results) == 1
+    first, second = calls
+    assert (first.load_seed, first.baseline_extra_s) == (second.load_seed, second.baseline_extra_s)
+    assert first.run_id != second.run_id
+    assert (tmp_path / "rec" / ".reset-failed" / first.run_id / "injector.log").exists()
+    lines = (tmp_path / "rec" / "runs.jsonl").read_text().splitlines()
+    assert json.loads(lines[0])["reset_failed"] == first.run_id
+    assert json.loads(lines[1])["run_id"] == second.run_id

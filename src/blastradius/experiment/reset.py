@@ -24,6 +24,7 @@ SERVICES = (
 )
 HEALTHCHECKED = ("redis", "checker", "mock_llm", "gateway")
 TOXIPROXY_API = "http://127.0.0.1:8474"
+PROXY_WAIT_S = 120.0  # D-164
 
 
 class ResetError(RuntimeError):
@@ -73,6 +74,8 @@ async def reset(
     monotonic: Callable[[], float] = time.monotonic,
     timeout_s: float = 90.0,
     restart_jaeger: Callable[[], Awaitable[None]] | None = None,
+    probe_proxies: Callable[[], Awaitable[dict[str, bool]]] | None = None,
+    proxy_wait_s: float = PROXY_WAIT_S,
 ) -> dict:
     """`restart_jaeger` empties Jaeger's in-memory store before the run (D-115):
     with max_traces 50,000 the store outgrows its 768m limit across runs."""
@@ -117,4 +120,27 @@ async def reset(
         raise ResetError("redis FLUSHALL failed")
 
     tox = await toxiproxy.clear()
-    return {"jaeger_restarted": jaeger_restarted, "started": started, **tox}
+
+    # D-164: every proxy must answer a test connection within 1 s before load
+    # starts (a Toxiproxy stall from the previous run must not leak into this one).
+    proxies_ok_after_s = None
+    if probe_proxies is not None:
+        t0 = monotonic()
+        deadline = t0 + proxy_wait_s
+        while True:
+            answers = await probe_proxies()
+            bad = sorted(name for name, ok in answers.items() if not ok)
+            if answers and not bad:
+                proxies_ok_after_s = round(monotonic() - t0, 3)
+                break
+            if monotonic() >= deadline:
+                raise ResetError(
+                    f"toxiproxy proxies not answering after {proxy_wait_s:.0f} s: {bad}"
+                )
+            await sleep(1.0)
+    return {
+        "jaeger_restarted": jaeger_restarted,
+        "started": started,
+        **tox,
+        "proxies_answered_after_s": proxies_ok_after_s,
+    }

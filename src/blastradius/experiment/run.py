@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import fcntl
 import json
 import os
@@ -35,7 +36,7 @@ from pathlib import Path
 from typing import Protocol
 
 from blastradius.experiment import recorder
-from blastradius.experiment.reset import ToxiproxyApi, reset
+from blastradius.experiment.reset import ResetError, ToxiproxyApi, reset
 from blastradius.experiment.schedule import (
     EXPORT_WAIT_S,
     FAULT_S,
@@ -44,6 +45,7 @@ from blastradius.experiment.schedule import (
     VERIFY_TIMEOUT_S,
     PlannedRun,
     fixed_order,
+    new_run_id,
 )
 from blastradius.injector.execute import RevertError, execute
 from blastradius.injector.faults import catalog
@@ -101,6 +103,7 @@ class RunDeps:
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     monotonic: Callable[[], float] = time.monotonic
     restart_jaeger: Callable[[], Awaitable[None]] | None = None
+    probe_proxies: Callable[[], Awaitable[dict[str, bool]]] | None = None
 
 
 @dataclass
@@ -149,7 +152,12 @@ async def run_one(run: PlannedRun, root: Path, deps: RunDeps) -> RunResult:
 
     log.write(f"reset start run {run.run_id} label {run.label}")
     reset_info = await reset(
-        deps.ctx, deps.toxiproxy, deps.sleep, deps.monotonic, restart_jaeger=deps.restart_jaeger
+        deps.ctx,
+        deps.toxiproxy,
+        deps.sleep,
+        deps.monotonic,
+        restart_jaeger=deps.restart_jaeger,
+        probe_proxies=deps.probe_proxies,
     )
     log.write(f"reset done {json.dumps(reset_info)}")
     states_before = await deps.exporter.container_states()
@@ -356,18 +364,45 @@ def result_line(result: RunResult) -> str:
     )
 
 
-async def run_batch(runs: list[PlannedRun], root: Path, make_deps, deadline: float | None):
+RESET_ATTEMPTS = 3  # D-164
+
+
+async def run_batch(
+    runs: list[PlannedRun],
+    root: Path,
+    make_deps,
+    deadline: float | None,
+    lock_path: Path = LOCK_PATH,
+):
     """Runs in order, each under the server lock. Stops before a run that would
-    not finish by `deadline`, and after a revert that was not confirmed."""
+    not finish by `deadline`, and after a revert that was not confirmed. A run
+    whose reset fails (before any load) is run again with the same seed and a new
+    run id, up to RESET_ATTEMPTS times (D-164)."""
     root.mkdir(parents=True, exist_ok=True)
     results = []
-    for run in runs:
-        if not fits_before(run, time.time(), deadline):
-            print(json.dumps({"stopped": "deadline", "next": run.fault_id}))
-            break
-        with server_lock():
-            async with make_deps() as deps:
-                result = await run_one(run, root, deps)
+    for planned in runs:
+        run = planned
+        for attempt in range(1, RESET_ATTEMPTS + 1):
+            if not fits_before(run, time.time(), deadline):
+                print(json.dumps({"stopped": "deadline", "next": run.fault_id}))
+                return results
+            try:
+                with server_lock(lock_path):
+                    async with make_deps() as deps:
+                        result = await run_one(run, root, deps)
+                break
+            except ResetError as exc:
+                failed = root / ".reset-failed"
+                failed.mkdir(exist_ok=True)
+                if (root / run.run_id).exists():
+                    shutil.move(str(root / run.run_id), str(failed / run.run_id))
+                note = {"reset_failed": run.run_id, "attempt": attempt, "error": str(exc)}
+                with (root / "runs.jsonl").open("a") as f:
+                    f.write(json.dumps(note) + "\n")
+                print(json.dumps(note), flush=True)
+                if attempt == RESET_ATTEMPTS:
+                    raise
+                run = dataclasses.replace(run, run_id=new_run_id())
         line = result_line(result)
         with (root / "runs.jsonl").open("a") as f:
             f.write(line + "\n")
@@ -413,6 +448,7 @@ def main() -> None:
                 f3_rps=args.f3_rps,
                 repo=repo,
                 restart_jaeger=server.jaeger_restarter(http),
+                probe_proxies=server.proxy_prober(ToxiproxyApi(http)),
             )
 
     runs = fixed_order(args.seed, args.faults.split(","), args.label)
