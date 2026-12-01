@@ -3,7 +3,7 @@
 Unattended run per NIGHT_PLAN.md (night plan 2). Times are Europe/Warsaw. Server
 deploy@62.83.151.184 (shared with the Coach backend; D-157 rules followed, nothing
 of it touched). Step log: NIGHT_LOG.md (local). Decisions: DECISIONS.md D-165 to
-D-167. The previous morning report (night 1) is in git history.
+D-168. The previous morning report (night 1) is in git history.
 
 ## Summary
 
