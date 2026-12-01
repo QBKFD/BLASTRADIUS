@@ -1606,3 +1606,57 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   same rule and score the held-out run).
 - The random baseline is not tuned. The LLM method is not touched (night plan 2,
   task 5). Nothing is frozen by this procedure (D-042 freeze is a separate step).
+
+### D-168 Prompt tuning procedure for the LLM method (dev, Haiku 5.5)
+- Owner (night plan 3, task 4: at most 3 variants, each run once with Haiku on
+  all dev runs, full view, selection by top-1 component accuracy, then fewer
+  false alarms, then shorter prompt, app-only uses the chosen variant); details
+  proposed. Written 2026-12-01 03:58, before any LLM diagnosis of a dev run was
+  read or scored. So far the LLM has been called on 5 dev runs per model for
+  the token measurement (night plan 3, task 3); those answers were written to
+  files and not read or scored, and they are not used here.
+- Data: the 35 dev runs of D-166 (order seed 10001), all verified. Full view,
+  cut at incident time + 120 s (D-133). Model `claude-haiku-5-5`, request as
+  D-154 (effort low, max_tokens 8000, structured output, same system prompt
+  and schema for every variant). Standard Messages API through the budget
+  guard. Each variant is run once per run; nothing is re-run (D-061, D-153).
+- Variants (only the user message differs; each adds one block to V1 so the
+  effect of each block is separate; V2 and V3 are not combined):
+  - **V1 baseline**: the D-151 summary as built today (`build_summary`):
+    topology, legend, per-component values baseline -> incident, loadgen
+    status mix, failed client calls, 30 s timeline. Budget and drop order
+    D-152.
+  - **V2 baseline + span trees**: V1 plus a section "Request span trees".
+    Traces are grouped by tree shape: each span is a node (service, span
+    kind, span name), children sorted, the root is a span without a parent in
+    the trace. A trace belongs to the baseline or incident window by its root
+    span's start time (same windows as V1). For the 8 shapes with the largest
+    trace count in either window: traces per second in each window, and per
+    node the median duration (seconds) and the share of spans with status
+    error, baseline -> incident. Shapes are listed by incident count, then
+    baseline count. Under the D-152 budget this section is dropped first,
+    before the timeline.
+  - **V3 baseline + per-component before/after table**: V1 plus a markdown
+    table, placed before the per-component values, with one row per component
+    and feature for these features when present in either window:
+    calls_rate, served_ratio, err5xx_share, conn_err_share, timeout_share,
+    throttle_share, latency_p50, excl_p50, m_up, d_present, d_cpu,
+    d_mem_frac. Columns: baseline, incident, incident minus baseline. Plain
+    numbers; no z-scores, flags or verdicts (D-151). Not dropped under the
+    budget (it is part of the component section).
+- Score of a variant: top-1 component accuracy over the 30 dev fault runs
+  (D-148). A parse failure, refusal or max_tokens stop counts as wrong
+  (D-153), as does an API error (D-149).
+- Selection, in order: (1) highest top-1 component accuracy; (2) fewest false
+  alarms on the 5 dev controls (top-1 component not "none"); (3) shorter
+  prompt = lower mean input tokens per call as counted by the API over the 35
+  calls; (4) variant order V1, V2, V3.
+- The app-only view uses the chosen variant without its own selection run.
+  App-only dev runs are not part of this procedure.
+- Reported for each variant: top-1 and top-3 component and pair accuracy,
+  pooled with Wilson CIs and per fault; false alarms; parse failures and stop
+  reasons; input and output tokens (mean, max); cost. Descriptive only.
+- Caveat for the report: the same 35 dev runs are used for the rules and
+  statistical tuning (D-167) and here; choosing among 3 variants on 30 fault
+  runs gives a small optimistic bias, so dev accuracy is not a result.
+- Nothing is frozen by this procedure (D-042 freeze is a separate step).
