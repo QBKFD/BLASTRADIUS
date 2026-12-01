@@ -134,7 +134,7 @@ def cmd_smoke(args: argparse.Namespace, client: LLMClient, guard: BudgetGuard) -
 def cmd_tokens(args: argparse.Namespace, client: LLMClient, guard: BudgetGuard) -> list[dict]:
     status = []
     for run_dir in args.run_dirs:
-        rec = run_one(run_dir, args.view, args.model, client, guard, f"tokens:{run_dir.name}")
+        rec = run_one(run_dir, args.view, args.model, client, guard, f"measure:{run_dir.name}")
         (args.out / f"{args.model}-{run_dir.name}.json").write_text(json.dumps(rec, indent=1))
         status.append({k: rec[k] for k in (
             "run_id", "model", "summary_tokens_estimate", "input_tokens", "output_tokens",

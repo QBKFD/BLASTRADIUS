@@ -1,0 +1,7 @@
+# False positives (checked 2026-12-01): ledger reserve lines whose purpose is
+# "tokens:r_<run id>"; gitleaks reads "tokens" plus a hex run id as a key. The
+# ledger holds no secret. New calls use the purpose prefix "measure:".
+llm_spend/ledger.jsonl:generic-api-key:7
+llm_spend/ledger.jsonl:generic-api-key:11
+llm_spend/ledger.jsonl:generic-api-key:17
+llm_spend/ledger.jsonl:generic-api-key:21
