@@ -46,21 +46,18 @@ def test_selection_order(monkeypatch) -> None:
 
 
 def test_search_on_synthetic_recordings(tmp_path, monkeypatch) -> None:
-    import multiprocessing as mp
-
     from blastradius.rca.synthetic import SynthConfig, generate
 
     dirs = [generate(SynthConfig(fault_id=f, seed=i), tmp_path) for i, f in
             enumerate(["F1", "F5", "none"])]  # fmt: skip
-    runs, excluded = tune.load_runs(dirs)
-    assert excluded == [] and len(runs) == 3
-    tune._DATA["runs"] = runs
-    small = {"statistical": [("z_threshold", (3.0, 4.0)), ("bin_s", (10.0,)),
-                             ("share_sd_floor", (0.02,)), ("rel_sd_floor", (0.05,))]}  # fmt: skip
+    small = {"rules": [("share_rise", (0.3,))],
+             "statistical": [("z_threshold", (3.0, 4.0))]}  # fmt: skip
     monkeypatch.setattr(tune, "GRIDS", small)
-    with mp.get_context("fork").Pool(2) as pool:
-        res = tune.search("statistical", "full", pool)
+    scored = [tune.score_run(d) for d in dirs]
+    assert all(len(r["rows"][("statistical", "full")]) == 2 for r in scored)
+    res = tune.search("statistical", "full", scored)
     assert res["settings_searched"] == 2
     assert res["chosen"]["z_threshold"] in (3.0, 4.0)
     assert set(res["chosen_scores"]) >= {"top1_component", "per_fault", "false_alarms"}
     assert res["leave_one_run_out"]["controls"] == 1
+    assert res["default_in_grid"] is True  # z_threshold 3.0 is the default

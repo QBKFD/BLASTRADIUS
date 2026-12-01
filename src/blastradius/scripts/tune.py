@@ -44,9 +44,6 @@ METHODS = {
     "statistical": (statistical.diagnose, statistical.StatParams),
 }
 
-# Filled before the worker pool forks, so workers share it without pickling views.
-_DATA: dict = {}
-
 
 def settings(method: str) -> list[dict]:
     names = [n for n, _ in GRIDS[method]]
@@ -59,19 +56,27 @@ def off_default(method: str, setting: dict) -> int:
     return sum(getattr(defaults, k) != v for k, v in setting.items())
 
 
-def _score_setting(args: tuple[str, str, int]) -> list[dict]:
-    """Correctness per run (in _DATA order) for one setting."""
-    method, kind, idx = args
-    fn, params_cls = METHODS[method]
-    params = params_cls(**settings(method)[idx])
-    out = []
-    for run in _DATA["runs"]:
-        try:
-            d = fn(run["views"][kind], run["incident"], params)
-        except Exception:  # counted as wrong (D-149)
-            d = None
-        out.append({**score(d, run["truth"]), "error": d is None,
-                    "top1": None if d is None else d.components()[0]})  # fmt: skip
+def score_run(run_dir: Path) -> dict:
+    """Load one run and score every setting of every method on both views. One run
+    at a time keeps memory small (all views at once does not fit in 8 GB)."""
+    truth = truth_from_ground_truth(load_ground_truth(run_dir))
+    out = {"run_id": run_dir.name, "truth": truth, "rows": {}}
+    if not truth.verified:
+        return out
+    incident = load_incident_time(run_dir)
+    for kind in VIEWS:
+        view = load_view(run_dir, kind, cut_s=CUT_S)
+        for method in GRIDS:
+            fn, params_cls = METHODS[method]
+            rows = []
+            for setting in settings(method):
+                try:
+                    d = fn(view, incident, params_cls(**setting))
+                except Exception:  # counted as wrong (D-149)
+                    d = None
+                rows.append({**score(d, truth), "error": d is None,
+                             "top1": None if d is None else d.components()[0]})  # fmt: skip
+            out["rows"][(method, kind)] = rows
     return out
 
 
@@ -113,11 +118,12 @@ def summary(rows: list[dict], truths: list[Truth]) -> dict:
     return out
 
 
-def search(method: str, kind: str, pool) -> dict:
+def search(method: str, kind: str, scored: list[dict]) -> dict:
+    """D-167 selection on precomputed per-run results (verified runs only)."""
     sets = settings(method)
-    t0 = time.perf_counter()
-    rows = pool.map(_score_setting, [(method, kind, j) for j in range(len(sets))])
-    truths = [r["truth"] for r in _DATA["runs"]]
+    truths = [r["truth"] for r in scored]
+    # rows[j][i]: setting j on run i
+    rows = [[r["rows"][(method, kind)][j] for r in scored] for j in range(len(sets))]
     every = list(range(len(truths)))
     chosen = select(method, rows, truths, every)
     faults = [i for i in every if not truths[i].is_control]
@@ -138,6 +144,7 @@ def search(method: str, kind: str, pool) -> dict:
         "settings_searched": len(sets),
         "chosen": sets[chosen],
         "chosen_off_default": off_default(method, sets[chosen]),
+        "best_accuracy_runs": best_acc,
         "settings_tied_at_best_accuracy": tied,
         "chosen_scores": summary(rows[chosen], truths),
         "default_in_grid": default_idx is not None,
@@ -147,52 +154,38 @@ def search(method: str, kind: str, pool) -> dict:
             "false_alarms": sum(loo_controls),
             "controls": len(loo_controls),
         },
-        "seconds": round(time.perf_counter() - t0, 1),
     }
-
-
-def load_runs(run_dirs: list[Path]) -> tuple[list[dict], list[str]]:
-    runs, excluded = [], []
-    for d in sorted(run_dirs):
-        truth = truth_from_ground_truth(load_ground_truth(d))
-        if not truth.verified:
-            excluded.append(d.name)
-            continue
-        runs.append({
-            "run_id": d.name,
-            "truth": truth,
-            "incident": load_incident_time(d),
-            "views": {k: load_view(d, k, cut_s=CUT_S) for k in VIEWS},
-        })  # fmt: skip
-    return runs, excluded
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="blastradius.scripts.tune")
     parser.add_argument("run_dirs", type=Path, nargs="+")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--workers", type=int, default=max(1, mp.cpu_count() - 1))
+    parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    runs, excluded = load_runs(args.run_dirs)
-    _DATA["runs"] = runs
+    t0 = time.perf_counter()
+    scored_all = []
+    with mp.get_context("spawn").Pool(args.workers) as pool:
+        for i, res in enumerate(pool.imap(score_run, sorted(args.run_dirs)), 1):
+            scored_all.append(res)
+            elapsed = round(time.perf_counter() - t0, 1)
+            print(json.dumps({"scored_run": i, "run_id": res["run_id"], "seconds": elapsed}),
+                  flush=True)  # fmt: skip
+    scored = [r for r in scored_all if r["truth"].verified]
     results = {
         "procedure": "D-167",
         "cut_s": CUT_S,
-        "runs": [r["run_id"] for r in runs],
-        "fault_runs": sum(not r["truth"].is_control for r in runs),
-        "control_runs": sum(r["truth"].is_control for r in runs),
-        "excluded_unverified": excluded,
-        "searches": [],
+        "runs": [r["run_id"] for r in scored],
+        "fault_runs": sum(not r["truth"].is_control for r in scored),
+        "control_runs": sum(r["truth"].is_control for r in scored),
+        "excluded_unverified": [r["run_id"] for r in scored_all if not r["truth"].verified],
+        "searches": [search(m, k, scored) for m in GRIDS for k in VIEWS],
+        "seconds": round(time.perf_counter() - t0, 1),
     }
-    with mp.get_context("fork").Pool(args.workers) as pool:
-        for method in GRIDS:
-            for kind in VIEWS:
-                res = search(method, kind, pool)
-                results["searches"].append(res)
-                print(json.dumps({k: res[k] for k in ("method", "view", "chosen", "seconds")}),
-                      flush=True)  # fmt: skip
     (args.out / "tuning.json").write_text(json.dumps(results, indent=1, default=str) + "\n")
+    for res in results["searches"]:
+        print(json.dumps({k: res[k] for k in ("method", "view", "chosen")}), flush=True)
 
 
 if __name__ == "__main__":
