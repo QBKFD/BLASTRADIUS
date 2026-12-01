@@ -1686,3 +1686,16 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   statistical tuning (D-167) and here; choosing among 3 variants on 30 fault
   runs gives a small optimistic bias, so dev accuracy is not a result.
 - Nothing is frozen by this procedure (D-042 freeze is a separate step).
+
+### D-170 Merge and freeze decisions (owner, 2026-12-01)
+- Owner, 2026-12-01, after dev results (D-168, D-169), before any test run.
+- D-165 dev/test seed ranges confirmed.
+- Ceiling: proceed to test without re-recording or adding faults. The 15/30/60 s
+  cuts and pair metric differentiate.
+- Memory artefact (docker stats reclaimable slab): keep as is, document in
+  README. One control false alarm is data.
+- D-153 parser/schema: keep current schema. V2 has 0 parse failures.
+- D-168/D-169 renumbered to resolve collision.
+- Haiku test calls: standard API, not batch.
+- Ledger: append both worktrees' ledger lines on merge (append-only).
+- Server IP scrubbed from HEAD (remains in history; no force push).
