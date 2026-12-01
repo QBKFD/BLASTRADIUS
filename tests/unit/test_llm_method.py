@@ -185,3 +185,38 @@ def test_failed_answers_score_as_wrong(recordings: dict[str, Path], guard: Budge
     assert errors == {"LLMAnswerError: stop_reason refusal"}
     # Every call went through the ledger: 3 methods x 7 runs, reserve + settle each.
     assert len(guard.ledger_path.read_text().splitlines()) == 3 * 7 * 2
+
+
+def test_variants_add_one_block_each_and_leak_nothing(recordings: dict[str, Path]) -> None:
+    run_dir = recordings["F2"]
+    inc = load_incident_time(run_dir)
+    view = load_view(run_dir, FULL)
+    v1 = llm_method.build_summary(view, inc).text
+    v2 = llm_method.build_summary(view, inc, variant=llm_method.V2).text
+    v3 = llm_method.build_summary(view, inc, variant=llm_method.V3).text
+    assert v1 == llm_method.build_summary(view, inc, variant=llm_method.V1).text
+    assert "## Request span trees" in v2 and "### shape 1:" in v2 and v2.startswith(v1.rstrip())
+    assert "## Per-component before/after table" not in v2
+    assert "| component | feature | baseline | incident | incident - baseline |" in v3
+    assert "## Request span trees" not in v3
+    assert v3.index("before/after table") < v3.index("## Per-component values")
+    for text in (v2, v3):
+        assert all(w not in text for w in FAULT_WORDS) and run_dir.name not in text
+    with pytest.raises(ValueError):
+        llm_method.build_summary(view, inc, variant="v4")
+
+
+def test_span_trees_are_dropped_first_under_budget(recordings: dict[str, Path]) -> None:
+    run_dir = recordings["F1"]
+    inc = load_incident_time(run_dir)
+    view = load_view(run_dir, FULL)
+    full = llm_method.build_summary(view, inc, variant=llm_method.V2)
+    small = llm_method.SummaryParams(token_budget=full.estimated_tokens - 10)
+    s = llm_method.build_summary(view, inc, small, variant=llm_method.V2)
+    assert s.dropped == ("span trees",) and "## Request span trees" not in s.text
+
+
+def test_prompt_hash_per_variant() -> None:
+    hashes = {v: llm_method.prompt_sha256(v) for v in llm_method.VARIANTS}
+    assert len(set(hashes.values())) == 3
+    assert hashes["v1"] == llm_method.prompt_sha256()
