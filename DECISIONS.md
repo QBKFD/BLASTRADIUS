@@ -1607,7 +1607,9 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
 - The random baseline is not tuned. The LLM method is not touched (night plan 2,
   task 5). Nothing is frozen by this procedure (D-042 freeze is a separate step).
 
-### D-168 Prompt tuning procedure for the LLM method (dev, Haiku 5.5)
+### D-169 Prompt tuning procedure for the LLM method (dev, Haiku 5.5)
+- Numbered D-168 when written; renumbered to D-169 on 2026-12-01 because main
+  used D-168 for the D-167 tuning result (D-170). Content unchanged.
 - Owner (night plan 3, task 4: at most 3 variants, each run once with Haiku on
   all dev runs, full view, selection by top-1 component accuracy, then fewer
   false alarms, then shorter prompt, app-only uses the chosen variant); details

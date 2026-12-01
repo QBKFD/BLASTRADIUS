@@ -87,7 +87,7 @@ d_cpu: mean container CPU, percent of one core; d_mem_frac: max memory / limit
 A feature is missing when there was not enough data for it."""
 
 
-# Summary variants for prompt tuning (D-168). V1 is the D-151 summary; V2 and V3
+# Summary variants for prompt tuning (D-169). V1 is the D-151 summary; V2 and V3
 # each add one block to it.
 V1, V2, V3 = "v1", "v2", "v3"
 VARIANTS = (V1, V2, V3)
@@ -169,7 +169,7 @@ def _component_section(ev: Evidence, b: tuple, w: tuple) -> list[str]:
 
 
 def _table_section(ev: Evidence, b: tuple, w: tuple) -> list[str]:
-    """V3: one row per component and feature; plain numbers (D-168)."""
+    """V3: one row per component and feature; plain numbers (D-169)."""
     lines = [
         "## Per-component before/after table",
         "| component | feature | baseline | incident | incident - baseline |",
@@ -200,7 +200,7 @@ def _walk(span, children: dict, depth: int, out: list) -> None:
 
 
 def _tree_section(view: View, b: tuple, w: tuple, max_shapes: int = MAX_TREE_SHAPES) -> list[str]:
-    """V2: traces grouped by tree shape, baseline -> incident (D-168)."""
+    """V2: traces grouped by tree shape, baseline -> incident (D-169)."""
     by_trace: dict[str, list] = defaultdict(list)
     for sp in view.spans:
         by_trace[sp.trace_id].append(sp)
@@ -322,7 +322,7 @@ def build_summary(
     """Per-run evidence summary under the token budget. Sections are dropped from
     the lowest priority up (V2 span trees, timeline, errors, loadgen); if the rest
     is still too long it is cut at the budget with a marker. `variant` selects
-    the D-168 summary variant."""
+    the D-169 summary variant."""
     if variant not in VARIANTS:
         raise ValueError(f"variant must be one of {VARIANTS}")
     p = params or SummaryParams()

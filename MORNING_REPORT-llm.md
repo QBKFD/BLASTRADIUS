@@ -12,7 +12,7 @@ frozen. Step log with all numbers: NIGHT_LOG.md (local, not committed).
   verified).
 - 03:46: copied recordings/dev (35 runs, 161 MB) and recordings/debug (24 runs,
   115 MB) read-only. No test data exists on the server; none fetched.
-- 03:52 smoke test, 03:54 token measurement, 03:56 D-168 written, 04:11 tuning
+- 03:52 smoke test, 03:54 token measurement, 03:56 D-169 written, 04:11 tuning
   done.
 
 ## What was done
@@ -23,7 +23,7 @@ frozen. Step log with all numbers: NIGHT_LOG.md (local, not committed).
 | Runner | `f365727` | `scripts/llm_dev.py`: smoke, tokens and (later) tune commands; key from .env, never printed; every call through `BudgetGuard` with cap EUR 1.50. |
 | 2 Smoke test | `26f94bd` (ledger) | 3 debug runs (F1, F5, control), full view, Haiku: summary, call, parse and score all worked on all 3. Scores written to file and not read (D-111). One full prompt is in NIGHT_LOG.md. |
 | 3 Tokens | `152c50a` (ledger) | 5 dev runs per model, see below. Cost plan fits the cap. |
-| 4 Procedure | `a43ef80` | D-168 written before any LLM dev answer was read or scored. |
+| 4 Procedure | `a43ef80` | D-169 written before any LLM dev answer was read or scored. |
 | 5 Tuning | `f3ad727`, `a527738` | V2 (baseline + span trees) chosen. |
 
 Tests: 338 passed, 1 deselected (server smoke). `ruff check` and `ruff format
@@ -43,7 +43,7 @@ The live API accepts the D-154 request shape (`output_config` with effort and
 json_schema format), and `count_tokens` accepts `output_config`. This answers
 question 9 of the last morning report.
 
-## Prompt tuning (task 5, D-168)
+## Prompt tuning (task 5, D-169)
 
 Haiku 5.5, all 35 dev runs, full view, cut 120 s, one call per variant and run.
 
@@ -54,7 +54,7 @@ Haiku 5.5, all 35 dev runs, full view, cut 120 s, one call per variant and run.
 | V3 + table | 28/30 (0.79-0.98) | 28/30 | 25/30 | 26/30 | 1 | 2 | 5,478 | 75 | 0.0225 |
 
 - Chosen: V2, by rule (1). Prompt sha256 `feab43fa...0983` (full value in the
-  log). The app-only view will use V2 (D-168); no app-only dev calls were made.
+  log). The app-only view will use V2 (D-169); no app-only dev calls were made.
 - The split 30 / 29 / 28 comes from the strict parser, not localisation. All
   4 parse failures are answers with a valid top-1 and a lower candidate like
   gateway/none, which D-153 rejects. Three of them were fault runs with the
@@ -83,7 +83,7 @@ cap. Nothing was shrunk.
 
 ## New decision
 
-- **D-168 Prompt tuning procedure** (owner rules from the night plan; details
+- **D-169 Prompt tuning procedure** (owner rules from the night plan; details
   proposed; written before results). Three variants, Haiku, 35 dev runs, full
   view; selection by top-1 component accuracy, then false alarms, then mean
   input tokens, then variant order.
@@ -96,7 +96,7 @@ cap. Nothing was shrunk.
    so structured output cannot produce it; or keep the valid candidates before
    the first invalid one. Any change comes after seeing dev results and needs
    a new entry.
-2. **D-168 reading.** I read "plus span trees, plus per-service before/after
+2. **D-169 reading.** I read "plus span trees, plus per-service before/after
    table" as two separate additions to V1, not a cumulative V3. Say if you
    meant cumulative.
 3. **sftp instead of rsync.** The server has no rsync; installing it would

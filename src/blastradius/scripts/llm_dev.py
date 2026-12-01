@@ -13,10 +13,10 @@ recordings are never used for tuning or results (D-111). `tokens` records input,
 output and thinking tokens per call and prints only those; diagnoses are written
 to the output files and not printed.
 
-`tune` runs the D-168 procedure: each summary variant once on every run (full
+`tune` runs the D-169 procedure: each summary variant once on every run (full
 view, Haiku), one record file per variant and run. A run whose record file
 already exists is not called again, so an interrupted job resumes without
-re-running any answer. Then it scores and selects as D-168 says.
+re-running any answer. Then it scores and selects as D-169 says.
 """
 
 from __future__ import annotations
@@ -171,7 +171,7 @@ def _tune_record(run_dir: Path, variant: str, model: str, client, guard) -> dict
 
 
 def variant_report(records: list[dict], truths: dict[str, Truth], prices, model: str) -> dict:
-    """D-168 report for one variant. `records` has one record per run."""
+    """D-169 report for one variant. `records` has one record per run."""
     faults = [r for r in records if not truths[r["run_id"]].is_control]
     controls = [r for r in records if truths[r["run_id"]].is_control]
     scored = {r["run_id"]: score(_diagnosis(r), truths[r["run_id"]]) for r in records}
@@ -212,7 +212,7 @@ def variant_report(records: list[dict], truths: dict[str, Truth], prices, model:
 
 
 def select_variant(reports: dict[str, dict]) -> str:
-    """D-168 order: accuracy, then false alarms, then mean input tokens, then V1-V3."""
+    """D-169 order: accuracy, then false alarms, then mean input tokens, then V1-V3."""
     order = list(llm_method.VARIANTS)
 
     def key(v: str):
@@ -244,7 +244,7 @@ def cmd_tune(args: argparse.Namespace, client: LLMClient, guard: BudgetGuard) ->
         reports[variant] = variant_report(records, truths, guard.prices, args.model)
     chosen = select_variant(reports)
     result = {
-        "procedure": "D-168",
+        "procedure": "D-169",
         "model": args.model,
         "cut_s": CUT_S,
         "view": FULL,
