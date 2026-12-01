@@ -1611,7 +1611,7 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
 - Owner (night plan 3, task 4: at most 3 variants, each run once with Haiku on
   all dev runs, full view, selection by top-1 component accuracy, then fewer
   false alarms, then shorter prompt, app-only uses the chosen variant); details
-  proposed. Written 2026-12-01 03:58, before any LLM diagnosis of a dev run was
+  proposed. Written 2026-12-01 03:56, before any LLM diagnosis of a dev run was
   read or scored. So far the LLM has been called on 5 dev runs per model for
   the token measurement (night plan 3, task 3); those answers were written to
   files and not read or scored, and they are not used here.

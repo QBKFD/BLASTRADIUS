@@ -84,3 +84,36 @@ def test_cap_is_enforced(recordings: dict[str, Path], tmp_path: Path) -> None:
     with pytest.raises(CapExceeded):
         llm_dev.main(argv, client=client)
     assert client.requests == []
+
+
+def test_tune_runs_each_variant_once_and_resumes_without_recalling(
+    recordings: dict[str, Path], tmp_path: Path
+) -> None:
+    runs = [str(recordings[f]) for f in ("F1", "F2", "none")]
+    client = FakeClient()
+    (result,) = llm_dev.main(["tune", *runs, *_args(tmp_path, "--cap", "1.5")], client=client)
+    assert len(client.requests) == 9
+    assert set(result["variants"]) == {"v1", "v2", "v3"}
+    rep = result["variants"]["v1"]
+    assert rep["fault_runs"] == 2 and rep["controls"] == 1
+    assert rep["top1_component"]["k"] == 1  # the fake always answers redis: F2 only
+    assert rep["false_alarms"] == 1
+    # same answers for all variants: tie on accuracy and alarms, broken by input tokens
+    means = {v: r["input_tokens"]["mean"] for v, r in result["variants"].items()}
+    assert result["chosen"] == min(means, key=lambda v: (means[v], v))
+    again = FakeClient()
+    llm_dev.main(["tune", *runs, *_args(tmp_path, "--cap", "1.5")], client=again)
+    assert again.requests == []
+
+
+def _rep(k: int, alarms: int, mean_in: float) -> dict:
+    return {"top1_component": {"k": k}, "false_alarms": alarms, "input_tokens": {"mean": mean_in}}
+
+
+def test_select_variant_order() -> None:
+    assert llm_dev.select_variant({"v1": _rep(10, 0, 4000), "v2": _rep(11, 3, 9000),
+                                   "v3": _rep(9, 0, 3000)}) == "v2"  # fmt: skip
+    assert llm_dev.select_variant({"v1": _rep(10, 2, 4000), "v2": _rep(10, 1, 9000),
+                                   "v3": _rep(10, 1, 5000)}) == "v3"  # fmt: skip
+    assert llm_dev.select_variant({"v1": _rep(10, 1, 5000), "v2": _rep(10, 1, 5000),
+                                   "v3": _rep(10, 1, 5000)}) == "v1"  # fmt: skip

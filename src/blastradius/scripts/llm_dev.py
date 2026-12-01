@@ -2,6 +2,7 @@
 
   uv run python -m blastradius.scripts.llm_dev smoke RUN_DIR [RUN_DIR ...] --out DIR
   uv run python -m blastradius.scripts.llm_dev tokens RUN_DIR [...] --model M --out DIR
+  uv run python -m blastradius.scripts.llm_dev tune RUN_DIR [...] --out DIR
 
 Every call goes through `BudgetGuard` with the cap given by `--cap` (EUR). The API
 key is read from `.env` (ANTHROPIC_API_KEY) and never printed or written.
@@ -11,19 +12,28 @@ only whether each step worked. The score goes to the output file unread: debug
 recordings are never used for tuning or results (D-111). `tokens` records input,
 output and thinking tokens per call and prints only those; diagnoses are written
 to the output files and not printed.
+
+`tune` runs the D-168 procedure: each summary variant once on every run (full
+view, Haiku), one record file per variant and run. A run whose record file
+already exists is not called again, so an interrupted job resumes without
+re-running any answer. Then it scores and selects as D-168 says.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import functools
 import json
+import statistics
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from blastradius.eval.scoring import score, truth_from_ground_truth
-from blastradius.llm.budget import BudgetGuard, LLMClient, load_prices
+from blastradius.eval.scoring import METRICS, Truth, score, truth_from_ground_truth
+from blastradius.eval.stats import wilson
+from blastradius.llm.budget import BudgetError, BudgetGuard, LLMClient, load_prices
 from blastradius.rca import llm_method
 from blastradius.rca.recording import FULL, VIEWS, load_ground_truth, load_incident_time, load_view
 
@@ -143,9 +153,113 @@ def cmd_tokens(args: argparse.Namespace, client: LLMClient, guard: BudgetGuard) 
     return status
 
 
+def _tune_record(run_dir: Path, variant: str, model: str, client, guard) -> dict:
+    build = functools.partial(llm_method.build_request, variant=variant)
+    purpose = f"tune:{variant}:{run_dir.name}"
+    try:
+        rec = run_one(run_dir, FULL, model, client, guard, purpose, build)
+        rec["error"] = None
+    except BudgetError:
+        raise  # the guard refused: stop the job, nothing was called
+    except Exception as exc:  # API error: counted as wrong, not re-run (D-149)
+        rec = {"run_id": run_dir.name, "view": FULL, "model": model, "purpose": purpose,
+               "error": f"{type(exc).__name__}: {exc}", "candidates": None,
+               "parse_failure": None, "stop_reason": None, "input_tokens": None,
+               "output_tokens": None, "thinking_tokens": None}  # fmt: skip
+    rec["variant"] = variant
+    return rec
+
+
+def variant_report(records: list[dict], truths: dict[str, Truth], prices, model: str) -> dict:
+    """D-168 report for one variant. `records` has one record per run."""
+    faults = [r for r in records if not truths[r["run_id"]].is_control]
+    controls = [r for r in records if truths[r["run_id"]].is_control]
+    scored = {r["run_id"]: score(_diagnosis(r), truths[r["run_id"]]) for r in records}
+    out: dict = {"runs": len(records), "fault_runs": len(faults), "controls": len(controls)}
+    for m in METRICS:
+        k = sum(scored[r["run_id"]][m] for r in faults)
+        out[m] = dataclasses.asdict(wilson(k, len(faults)))
+    per_fault: dict = {}
+    for r in faults:
+        t = truths[r["run_id"]]
+        pf = per_fault.setdefault(t.fault_id, {"runs": 0, "top1_component": 0, "top1_pair": 0})
+        pf["runs"] += 1
+        pf["top1_component"] += scored[r["run_id"]]["top1_component"]
+        pf["top1_pair"] += scored[r["run_id"]]["top1_pair"]
+    out["per_fault"] = dict(sorted(per_fault.items()))
+    out["false_alarms"] = sum(
+        r["candidates"] is None or r["candidates"][0][0] != "none" for r in controls
+    )
+    out["parse_failures"] = sum(r["parse_failure"] is not None for r in records)
+    out["api_errors"] = sum(r.get("error") is not None for r in records)
+    stops: dict = {}
+    for r in records:
+        stops[str(r["stop_reason"])] = stops.get(str(r["stop_reason"]), 0) + 1
+    out["stop_reasons"] = stops
+    ins = [r["input_tokens"] for r in records if r["input_tokens"] is not None]
+    outs = [r["output_tokens"] for r in records if r["output_tokens"] is not None]
+    out["input_tokens"] = {"mean": statistics.mean(ins) if ins else None,
+                           "max": max(ins, default=None)}  # fmt: skip
+    out["output_tokens"] = {"mean": statistics.mean(outs) if outs else None,
+                            "max": max(outs, default=None)}  # fmt: skip
+    out["thinking_tokens_total"] = sum(r["thinking_tokens"] or 0 for r in records)
+    out["cost_eur"] = sum(
+        prices.cost_eur(model, "standard", r["input_tokens"], r["output_tokens"])
+        for r in records
+        if r["input_tokens"] is not None
+    )
+    return out
+
+
+def select_variant(reports: dict[str, dict]) -> str:
+    """D-168 order: accuracy, then false alarms, then mean input tokens, then V1-V3."""
+    order = list(llm_method.VARIANTS)
+
+    def key(v: str):
+        r = reports[v]
+        mean_in = r["input_tokens"]["mean"]
+        return (-r["top1_component"]["k"], r["false_alarms"],
+                float("inf") if mean_in is None else mean_in, order.index(v))  # fmt: skip
+
+    return min(reports, key=key)
+
+
+def cmd_tune(args: argparse.Namespace, client: LLMClient, guard: BudgetGuard) -> list[dict]:
+    truths = {d.name: truth_from_ground_truth(load_ground_truth(d)) for d in args.run_dirs}
+    unverified = sorted(k for k, t in truths.items() if not t.verified)
+    runs = [d for d in args.run_dirs if d.name not in unverified]  # D-149
+    reports = {}
+    for variant in llm_method.VARIANTS:
+        vdir = args.out / variant
+        vdir.mkdir(parents=True, exist_ok=True)
+        records = []
+        for run_dir in runs:
+            path = vdir / f"{run_dir.name}.json"
+            if path.exists():  # never call twice for the same variant and run
+                records.append(json.loads(path.read_text()))
+                continue
+            rec = _tune_record(run_dir, variant, args.model, client, guard)
+            path.write_text(json.dumps(rec, indent=1))
+            records.append(rec)
+        reports[variant] = variant_report(records, truths, guard.prices, args.model)
+    chosen = select_variant(reports)
+    result = {
+        "procedure": "D-168",
+        "model": args.model,
+        "cut_s": CUT_S,
+        "view": FULL,
+        "unverified_dropped": unverified,
+        "variants": reports,
+        "chosen": chosen,
+        "prompt_sha256": {v: llm_method.prompt_sha256(v) for v in llm_method.VARIANTS},
+    }
+    (args.out / "tune.json").write_text(json.dumps(result, indent=1))  # fmt: skip
+    return [result]
+
+
 def main(argv: list[str] | None = None, client: LLMClient | None = None) -> list[dict]:
     parser = argparse.ArgumentParser(prog="blastradius.scripts.llm_dev")
-    parser.add_argument("command", choices=("smoke", "tokens"))
+    parser.add_argument("command", choices=("smoke", "tokens", "tune"))
     parser.add_argument("run_dirs", type=Path, nargs="+")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--model", default=llm_method.DEV_MODEL)
@@ -158,7 +272,7 @@ def main(argv: list[str] | None = None, client: LLMClient | None = None) -> list
     args.out.mkdir(parents=True, exist_ok=True)
     guard = make_guard(args.cap, args.ledger, args.prices)
     client = client or real_client(args.env)
-    fn = cmd_smoke if args.command == "smoke" else cmd_tokens
+    fn = {"smoke": cmd_smoke, "tokens": cmd_tokens, "tune": cmd_tune}[args.command]
     status = fn(args, client, guard)
     st = guard.state()
     out = {"calls": status, "ledger_settled_eur": round(st.settled_eur, 6),

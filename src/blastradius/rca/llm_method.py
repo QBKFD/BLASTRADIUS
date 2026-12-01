@@ -16,7 +16,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections import Counter
+import statistics
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -86,12 +87,35 @@ d_cpu: mean container CPU, percent of one core; d_mem_frac: max memory / limit
 A feature is missing when there was not enough data for it."""
 
 
-def prompt_sha256() -> str:
-    """Hash of the fixed prompt parts, for the freeze entry (PLAN.md design rule 4)."""
-    blob = json.dumps(
-        {"system": SYSTEM_PROMPT, "schema": ANSWER_SCHEMA, "legend": FEATURE_LEGEND},
-        sort_keys=True,
-    )
+# Summary variants for prompt tuning (D-168). V1 is the D-151 summary; V2 and V3
+# each add one block to it.
+V1, V2, V3 = "v1", "v2", "v3"
+VARIANTS = (V1, V2, V3)
+VARIANT_NAMES = {V1: "baseline", V2: "baseline + span trees", V3: "baseline + table"}
+TABLE_FEATURES = (
+    "calls_rate",
+    "served_ratio",
+    "err5xx_share",
+    "conn_err_share",
+    "timeout_share",
+    "throttle_share",
+    "latency_p50",
+    "excl_p50",
+    "m_up",
+    "d_present",
+    "d_cpu",
+    "d_mem_frac",
+)
+MAX_TREE_SHAPES = 8
+
+
+def prompt_sha256(variant: str = V1) -> str:
+    """Hash of the fixed prompt parts, for the freeze entry (PLAN.md design rule 4).
+    V1 keeps the hash it had before variants existed."""
+    parts = {"system": SYSTEM_PROMPT, "schema": ANSWER_SCHEMA, "legend": FEATURE_LEGEND}
+    if variant != V1:
+        parts["variant"] = variant
+    blob = json.dumps(parts, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -141,6 +165,97 @@ def _component_section(ev: Evidence, b: tuple, w: tuple) -> list[str]:
             if key == "served_rate" and not ev.has_server_spans[c]:
                 continue  # no server spans at all (redis): 0 would mislead
             lines.append(f"{key}: {_val(fb, key)} -> {_val(fw, key)}")
+    return lines
+
+
+def _table_section(ev: Evidence, b: tuple, w: tuple) -> list[str]:
+    """V3: one row per component and feature; plain numbers (D-168)."""
+    lines = [
+        "## Per-component before/after table",
+        "| component | feature | baseline | incident | incident - baseline |",
+        "|---|---|---|---|---|",
+    ]
+    for c in COMPONENTS:
+        fb, fw = ev.features(c, *b), ev.features(c, *w)
+        for key in TABLE_FEATURES:
+            if key not in fb and key not in fw:
+                continue
+            diff = _num(fw[key] - fb[key]) if key in fb and key in fw else "-"
+            lines.append(f"| {c} | {key} | {_val(fb, key)} | {_val(fw, key)} | {diff} |")
+    return lines
+
+
+def _shape(span, children: dict) -> tuple:
+    kids = sorted(_shape(k, children) for k in children.get(span.span_id, ()))
+    return (span.service, span.kind, span.name, tuple(kids))
+
+
+def _walk(span, children: dict, depth: int, out: list) -> None:
+    """Nodes in canonical order (children sorted by shape), so positions line up
+    across traces of the same shape."""
+    out.append((depth, span))
+    kids = sorted(children.get(span.span_id, ()), key=lambda k: _shape(k, children))
+    for k in kids:
+        _walk(k, children, depth + 1, out)
+
+
+def _tree_section(view: View, b: tuple, w: tuple, max_shapes: int = MAX_TREE_SHAPES) -> list[str]:
+    """V2: traces grouped by tree shape, baseline -> incident (D-168)."""
+    by_trace: dict[str, list] = defaultdict(list)
+    for sp in view.spans:
+        by_trace[sp.trace_id].append(sp)
+    counts: dict[tuple, dict[str, int]] = defaultdict(lambda: {"b": 0, "w": 0})
+    nodes: dict[tuple, dict[str, list]] = defaultdict(lambda: {"b": [], "w": []})
+    labels: dict[tuple, list] = {}
+    for spans in by_trace.values():
+        ids = {s.span_id for s in spans}
+        children: dict[str, list] = defaultdict(list)
+        roots = []
+        for s in spans:
+            if s.parent_span_id and s.parent_span_id in ids:
+                children[s.parent_span_id].append(s)
+            else:
+                roots.append(s)
+        for root in roots:
+            if b[0] <= root.start < b[1]:
+                win = "b"
+            elif w[0] <= root.start < w[1]:
+                win = "w"
+            else:
+                continue
+            shape = _shape(root, children)
+            counts[shape][win] += 1
+            walked: list = []
+            _walk(root, children, 0, walked)
+            labels.setdefault(shape, [(d, f"{s.service} {s.kind} {s.name}") for d, s in walked])
+            nodes[shape][win].append([(s.duration, s.status == "error") for _, s in walked])
+    top = sorted(counts, key=lambda k: (-max(counts[k].values()), repr(k)))[:max_shapes]
+    top.sort(key=lambda k: (-counts[k]["w"], -counts[k]["b"], repr(k)))
+    lb, lw = max(b[1] - b[0], 1e-9), max(w[1] - w[0], 1e-9)
+    lines = [
+        "## Request span trees, baseline -> incident",
+        "Per shape: traces per second. Per node: median duration (s), share of spans "
+        "with status error.",
+    ]
+    if not top:
+        lines.append("none")
+    for i, shape in enumerate(top, start=1):
+        cb, cw = counts[shape]["b"], counts[shape]["w"]
+        lines.append(f"### shape {i}: {_num(cb / lb)} -> {_num(cw / lw)} traces/s")
+        for pos, (depth, label) in enumerate(labels[shape]):
+            cols = []
+            for win in ("b", "w"):
+                vals = [t[pos] for t in nodes[shape][win]]
+                if not vals:
+                    cols.append(("-", "-"))
+                    continue
+                med = statistics.median(v[0] for v in vals)
+                err = sum(v[1] for v in vals) / len(vals)
+                cols.append((_num(med), _num(err)))
+            lines.append(
+                f"{'  ' * depth}{label}: {cols[0][0]} -> {cols[1][0]} s, "
+                f"error {cols[0][1]} -> {cols[1][1]}"
+            )
     return lines
 
 
@@ -198,10 +313,18 @@ class Summary:
     dropped: tuple[str, ...]
 
 
-def build_summary(view: View, incident_time: float, params: SummaryParams | None = None) -> Summary:
+def build_summary(
+    view: View,
+    incident_time: float,
+    params: SummaryParams | None = None,
+    variant: str = V1,
+) -> Summary:
     """Per-run evidence summary under the token budget. Sections are dropped from
-    the lowest priority up (timeline, then errors, then loadgen); if the rest is
-    still too long it is cut at the budget with a marker."""
+    the lowest priority up (V2 span trees, timeline, errors, loadgen); if the rest
+    is still too long it is cut at the budget with a marker. `variant` selects
+    the D-168 summary variant."""
+    if variant not in VARIANTS:
+        raise ValueError(f"variant must be one of {VARIANTS}")
     p = params or SummaryParams()
     ev = Evidence(view)
     b = baseline_window(incident_time, p.baseline_s, p.gap_s, view.analysis_start)
@@ -225,12 +348,17 @@ def build_summary(view: View, incident_time: float, params: SummaryParams | None
         FEATURE_LEGEND,
         "",
     ]
+    components = _component_section(ev, b, w)
+    if variant == V3:
+        components = [*_table_section(ev, b, w), "", *components]
     sections = [
-        ("components", _component_section(ev, b, w)),
+        ("components", components),
         ("loadgen", _loadgen_section(view, b, w)),
         ("errors", _error_section(view, incident_time, p)),
         ("timeline", _timeline_section(ev, incident_time, view.end, p)),
     ]
+    if variant == V2:
+        sections.append(("span trees", _tree_section(view, b, w)))
     budget_chars = int(p.token_budget * p.chars_per_token)
     dropped: list[str] = []
     while True:
@@ -250,10 +378,11 @@ def build_request(
     incident_time: float,
     model: str = DEV_MODEL,
     params: SummaryParams | None = None,
+    variant: str = V1,
 ) -> dict:
     """Messages API request body (D-061): effort low, max_tokens 8000, structured
     output, no sampling parameters."""
-    summary = build_summary(view, incident_time, params)
+    summary = build_summary(view, incident_time, params, variant)
     return {
         "model": model,
         "max_tokens": MAX_TOKENS,
