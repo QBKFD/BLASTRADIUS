@@ -1606,3 +1606,24 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   same rule and score the held-out run).
 - The random baseline is not tuned. The LLM method is not touched (night plan 2,
   task 5). Nothing is frozen by this procedure (D-042 freeze is a separate step).
+
+### D-168 Tuning result (D-167 applied): defaults kept for both methods and views
+- 2026-12-01, after results (dev accuracy); procedure D-167 applied as written on
+  the 35 dev runs (30 fault, 5 control, none excluded), cut 120 s. Full output:
+  `results/tuning/dev-10001.json`.
+- Chosen settings, all four searches: the defaults (`RuleParams()` and
+  `StatParams()`), because every search hit the ceiling and the third tie-break
+  (fewest parameters off default) picked the default from the tied settings:
+  | Method, view | Top-1 component | Settings tied at best | False alarms | Top-1 pair |
+  |---|---|---|---|---|
+  | rules, full | 30/30 (Wilson 0.89 to 1.00) | 324 of 324 | 1 of 5 | 30/30 |
+  | rules, app-only | 30/30 | 243 of 324 | 0 of 5 | 25/30 (F4 0/5) |
+  | statistical, full | 30/30 | 125 of 135 | 0 of 5 | 30/30 |
+  | statistical, app-only | 30/30 | 125 of 135 | 0 of 5 | 23/30 (F4 0/5, F2 3/5) |
+- Per fault, top-1 component: 5/5 for every fault, method and view.
+  Leave-one-run-out (descriptive): 30/30 in every search; false alarms as above.
+- The rule baseline's false alarm (full view) is control r_d09613a501e5964a:
+  mock_llm memory_saturation at 0.9867 of the limit. That run's docker_stats
+  memory for mock_llm included about 195 MiB of reclaimable kernel slab (cgroup
+  memory.stat, checked during the batch), so the figure overstates real use.
+- Nothing is frozen (D-042 is a separate step). The LLM method was not touched.
