@@ -113,6 +113,15 @@ def injector_context(repo: Path, http: httpx.AsyncClient) -> InjectorContext:
     return InjectorContext(containers, admin, policies, ExecRedisProbe(containers))
 
 
+def is_frozen(repo: Path, tag: str) -> bool:
+    """True if `tag` exists and is an ancestor of (or equal to) HEAD, and the
+    tracked files are clean (D-042)."""
+    ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", tag, "HEAD"], cwd=repo, capture_output=True
+    )
+    return ancestor.returncode == 0 and not git_sha(repo).endswith("-dirty")
+
+
 def git_sha(repo: Path) -> str:
     sha = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True

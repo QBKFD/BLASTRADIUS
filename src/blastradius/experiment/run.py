@@ -416,10 +416,17 @@ DEV_SEEDS = range(10_000, 20_000)  # D-165
 TEST_SEEDS = range(20_000, 30_000)
 
 
-def check_label_seed(label: str, seed: int) -> None:
-    """D-165: dev runs only with dev seeds; test runs are not enabled yet."""
+FREEZE_TAG = "v0.1-freeze"  # D-042, D-170
+
+
+def check_label_seed(label: str, seed: int, frozen: bool = False) -> None:
+    """D-165: dev runs only with dev seeds. Test runs only with test seeds and
+    only from a checkout at or after the freeze tag (D-042)."""
     if label == "test":
-        raise SystemExit("test runs are not enabled (D-042: freeze first)")
+        if not frozen:
+            raise SystemExit(f"test runs need HEAD at or after tag {FREEZE_TAG} (D-042)")
+        if seed not in TEST_SEEDS:
+            raise SystemExit(f"test runs need a test seed (20000 to 29999), got {seed}")
     if label == "dev" and seed not in DEV_SEEDS:
         raise SystemExit(f"dev runs need a dev seed (10000 to 19999), got {seed}")
     if label == "debug" and (seed in DEV_SEEDS or seed in TEST_SEEDS):
@@ -461,9 +468,9 @@ def main() -> None:
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--deadline", default=None, help="ISO UTC; no run starts that ends later")
     args = parser.parse_args()
-    check_label_seed(args.label, args.seed)
-
     repo = Path.cwd()
+    check_label_seed(args.label, args.seed, frozen=server.is_frozen(repo, FREEZE_TAG))
+
     sha = server.git_sha(repo)
 
     @contextlib.asynccontextmanager

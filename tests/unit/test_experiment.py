@@ -604,9 +604,36 @@ async def test_run_batch_reruns_a_failed_reset_with_the_same_seed(
 def test_label_seed_guard() -> None:
     runner.check_label_seed("dev", 10001)
     runner.check_label_seed("debug", 907)
+    runner.check_label_seed("test", 20001, frozen=True)
     for label, seed in (("dev", 905), ("dev", 20001), ("test", 20001), ("debug", 10001)):
         with pytest.raises(SystemExit):
             runner.check_label_seed(label, seed)
+    for seed in (10001, 907, 30000):
+        with pytest.raises(SystemExit):
+            runner.check_label_seed("test", seed, frozen=True)
+
+
+def test_is_frozen_needs_tag_ancestor_and_clean_tree(tmp_path: Path) -> None:
+    import subprocess
+
+    from blastradius.experiment import server
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    (tmp_path / "a.txt").write_text("1\n")
+    git("add", "a.txt")
+    git("commit", "-qm", "one")
+    assert not server.is_frozen(tmp_path, "v-freeze")
+    git("tag", "v-freeze")
+    assert server.is_frozen(tmp_path, "v-freeze")
+    (tmp_path / "a.txt").write_text("2\n")
+    assert not server.is_frozen(tmp_path, "v-freeze")
+    git("commit", "-qam", "two")
+    assert server.is_frozen(tmp_path, "v-freeze")
 
 
 def test_counts_schedule_is_seeded_and_written(tmp_path: Path) -> None:

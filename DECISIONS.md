@@ -1699,3 +1699,20 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
 - Haiku test calls: standard API, not batch.
 - Ledger: append both worktrees' ledger lines on merge (append-only).
 - Server IP scrubbed from HEAD (remains in history; no force push).
+
+### D-171 Freeze record (D-042) and test runs enabled
+- 2026-12-01, after dev results, before any test run; proposed (D-042 requires
+  these values logged here before the test set is recorded; D-170 freezes them).
+- Method code: the commit tagged `v0.1-freeze`.
+- Rule baseline: `RuleParams()` defaults (D-168): share_rise 0.3,
+  served_ratio_max 0.2, throttle_rise 0.1, latency_ratio 2.0, cpu_ratio 2.0.
+- Statistical method: `StatParams()` defaults (D-168): z_threshold 3.0, bin_s 10,
+  share_sd_floor 0.02, rel_sd_floor 0.05.
+- LLM method: summary variant V2 (D-169), both views. Prompt sha256
+  `feab43fa4664909587bbcc5f2a59e8b30c2489f762b81f0d54be750a40400983`
+  (`prompt_sha256("v2")`). Models `claude-haiku-5-5` and `claude-opus-5-5`,
+  effort low, max_tokens 8000, structured output (D-154). The code default
+  variant is still V1, so test scoring passes V2 explicitly.
+- Evidence cut 120 s (D-133) as primary; 15, 30 and 60 s cuts scored as planned.
+- The runner accepts `--label test` only with a test seed (20000 to 29999,
+  D-165) and only when `v0.1-freeze` is an ancestor of HEAD with a clean tree.
