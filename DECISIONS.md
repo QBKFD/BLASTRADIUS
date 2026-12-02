@@ -2163,3 +2163,20 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   (sftp), and both tunings run here (2 workers for D-167: 8 GB of memory).
 - Not done: no freeze (D-042), no test recording, no method change from the dev
   results without a new entry.
+
+### D-183 v0.2 load rate 20 rps (headroom rules applied)
+- 2026-12-02, after results (headroom runs); rules of V02_DESIGN.md "Capacity
+  plan" applied as written by `blastradius.v02.capacity evaluate`.
+- 30 rps (seed 9302, 16:39 to 17:12 UTC): G10, G07 and G04 pass all six rules;
+  C3 (load spike x1.5, 45 rps for 60 s) fails rule 3 with load generator lag
+  p99 101.18 ms (limit 50 ms). Other values at 30 rps: lag p99 4.0 to 4.4 ms,
+  trace completeness 1.0 (C3 0.99992), MemAvailable at least 5.34 GiB, largest
+  throttled share 0.089 (mock_llm, G04), no restart or OOM kill, Coach units
+  unchanged. Candidate fails.
+- 20 rps (seed 9201, 17:12 to 17:44 UTC): all four runs pass all six rules:
+  lag p99 3.6 to 4.2 ms, trace completeness 1.0, MemAvailable at least
+  5.51 GiB, largest throttled share 0.074, no restart or OOM kill, Coach units
+  unchanged.
+- **Load rate 20 rps** for every v0.2 run; G04 rate limit 11.4 rps by the
+  estimate (0.3 x 1.9 x 20; G04 is a headroom-only condition). Run length about
+  8.3 minutes.
