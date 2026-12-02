@@ -162,11 +162,13 @@ class Loadgen:
     def __init__(self, tmp: Path, clock: Clock) -> None:
         self.tmp = tmp
         self.clock = clock
+        self.spikes: list = []
 
     def log_path(self, run):
         return self.tmp / f"{run.run_id}.csv.gz"
 
-    async def start(self, run, rate):
+    async def start(self, run, rate, spike=None):
+        self.spikes.append(spike)
         start = self.clock.now() + 0.4
         n = int(run.loadgen_duration_s * 2)  # 2 rps in the fake
         records = [
@@ -645,3 +647,34 @@ def test_counts_schedule_is_seeded_and_written(tmp_path: Path) -> None:
     path = runner.write_schedule(runs, tmp_path, 10001)
     data = json.loads(path.read_text())
     assert len(data) == 35 and path.parent.name == ".schedule"
+
+
+# --- v0.2 hooks (D-176) ---------------------------------------------------
+
+
+async def test_v02_hooks_spike_reset_and_post_run(tmp_path: Path) -> None:
+    from blastradius.v02.faults import LoadSpikeDecoy
+
+    deps, _, _ = _deps(tmp_path)
+    resets: list[int] = []
+
+    async def reset_fn():
+        resets.append(1)
+        return {"v02": True}
+
+    async def post_run():
+        return {"clean": False, "netem_left": True}
+
+    deps.fault_for = lambda run: LoadSpikeDecoy()
+    deps.reset_fn = reset_fn
+    deps.post_run = post_run
+    (run,) = sched.fixed_order(3, ["C3"], "debug")
+    result = await runner.run_one(run, tmp_path / "rec", deps)
+    assert resets == [1]
+    spike = deps.loadgen.spikes[0]
+    assert spike == {"start_s": round(run.pre_incident_s, 3), "factor": 1.5, "duration_s": 60.0}
+    assert result.ground_truth.fault_id == "none"
+    assert result.ground_truth.params["decoy"] == "load_spike"
+    assert result.checks["post_run"]["netem_left"] and not result.ok
+    manifest = json.loads((tmp_path / "rec" / run.run_id / "manifest.json").read_text())
+    assert manifest["reset"] == {"v02": True}

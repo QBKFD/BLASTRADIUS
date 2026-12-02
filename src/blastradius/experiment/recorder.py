@@ -285,8 +285,8 @@ def file_sha256(path: Path) -> str | None:
         return None
 
 
-def config_hashes(repo: Path) -> dict[str, str | None]:
-    return {name: file_sha256(repo / name) for name in CONFIG_FILES}
+def config_hashes(repo: Path, files: tuple[str, ...] = CONFIG_FILES) -> dict[str, str | None]:
+    return {name: file_sha256(repo / name) for name in files}
 
 
 FORBIDDEN_MANIFEST_KEYS = ("fault_id", "fault_name", "component", "fault_type", "difficulty")

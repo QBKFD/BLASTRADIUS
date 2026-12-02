@@ -91,7 +91,11 @@ class FakeAdmin:
 
     async def get(self, service, path):
         if path == "/admin/config":
-            key = {"gateway": "config_sha256", "retriever": "index_sha256"}[service]
+            key = {
+                "gateway": "config_sha256",
+                "retriever": "index_sha256",
+                "checker": "policy_sha256",
+            }[service]
             return {key: f"{service}:{self.loaded[service]}"}
         if service == "mock_llm":
             return self.llm
@@ -148,6 +152,15 @@ class FakeNetns:
 
     async def qdiscs(self, service):
         return self.qd.get(service, "qdisc noqueue 0: root refcnt 2")
+
+
+class FakeToxiproxyApi:
+    def __init__(self) -> None:
+        self.cleared = 0
+
+    async def clear(self):
+        self.cleared += 1
+        return {"toxics_removed": [], "proxies_enabled": []}
 
 
 class FakeRedis:
@@ -313,3 +326,43 @@ async def test_compose_restart_argv() -> None:
     run = runner_for({}, calls)
     await ComposeControl(runner=run).restart("worker", 10)
     assert calls[-1][-4:] == ["restart", "-t", "10", "worker"]
+
+
+# --- v0.2 reset ---------------------------------------------------------
+
+
+def _reset_ctx():
+    ctx = make_ctx()
+    for s in ("toxiproxy", "jaeger", "prometheus", "loadgen"):
+        ctx.containers.states[s] = ContainerState("running", None, None)
+    return ctx
+
+
+async def test_reset_restores_every_service() -> None:
+    from blastradius.v02.reset import reset
+
+    ctx = _reset_ctx()
+    ctx.containers.states["retriever"] = ContainerState("exited", 137, None)
+    ctx.admin.llm = {"mode": "error", "status": 503, "rate": 0.5}
+    ctx.admin.checker = {"mode": "error"}
+    ctx.admin.ballast = {"mode": "ballast", "fraction": 0.95}
+    ctx.files.install("gateway", "bad")
+    await ctx.admin.post("gateway", "/admin/reload")
+    tox = FakeToxiproxyApi()
+    info = await reset(ctx, tox, no_sleep, lambda: 0.0, probe_proxies=None)
+    assert info["started"] == ["retriever"]
+    assert ctx.admin.llm == {"mode": "none"} and ctx.admin.checker == {"mode": "none"}
+    assert ctx.admin.ballast["mode"] == "none"
+    assert ctx.admin.loaded == {"gateway": "normal", "checker": "normal", "retriever": "normal"}
+    assert ("exec", "redis", "redis-cli") in ctx.containers.calls
+    assert tox.cleared == 1
+
+
+async def test_reset_refuses_a_leftover_netem_qdisc() -> None:
+    from blastradius.experiment.reset import ResetError
+    from blastradius.v02.reset import reset
+
+    ctx = _reset_ctx()
+    await ctx.netns.add_netem_loss("redis", 10.0)
+    with pytest.raises(ResetError, match="netem"):
+        await reset(ctx, FakeToxiproxyApi(), no_sleep, lambda: 0.0)

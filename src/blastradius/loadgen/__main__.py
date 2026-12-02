@@ -21,11 +21,18 @@ from blastradius.loadgen.runner import (
     summarise,
     write_records,
 )
-from blastradius.loadgen.schedule import build_schedule
+from blastradius.loadgen.schedule import Spike, build_schedule
 
 
 async def _run(args: argparse.Namespace) -> dict:
-    schedule = build_schedule(args.seed, args.rate, args.duration, prompt_set.load(args.prompts))
+    spike = (
+        Spike(args.spike_start, args.spike_duration, args.spike_factor)
+        if args.spike_start is not None
+        else None
+    )
+    schedule = build_schedule(
+        args.seed, args.rate, args.duration, prompt_set.load(args.prompts), spike=spike
+    )
     async with make_client(args.in_flight_cap) as client:
         records = await run_schedule(
             schedule, http_sender(client, args.target), in_flight_cap=args.in_flight_cap
@@ -53,6 +60,9 @@ def main() -> None:
     run.add_argument("--prompts", type=Path, default=Path("data/prompts.jsonl"))
     run.add_argument("--in-flight-cap", type=int, default=IN_FLIGHT_CAP)
     run.add_argument("--out", type=Path, required=True)
+    run.add_argument("--spike-start", type=float, default=None, help="v0.2 decoy C3")
+    run.add_argument("--spike-duration", type=float, default=60.0)
+    run.add_argument("--spike-factor", type=float, default=1.5)
     sub.add_parser("idle", help="wait for SIGTERM")
     args = parser.parse_args()
     if args.cmd == "idle":
