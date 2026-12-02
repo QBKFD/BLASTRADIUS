@@ -1716,3 +1716,12 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
 - Evidence cut 120 s (D-133) as primary; 15, 30 and 60 s cuts scored as planned.
 - The runner accepts `--label test` only with a test seed (20000 to 29999,
   D-165) and only when `v0.1-freeze` is an ancestor of HEAD with a clean tree.
+
+### D-172 Test set is the 92 recorded runs
+- Owner, 2026-12-02, after the test recording, before any test run was scored.
+- The test set is the 92 runs of order seed 20001 (TEST_COMPLETE.md): F1 15,
+  F2 14, F3 14, F4 10, F5 10, F6 15, controls 14, all verified. The batch
+  stopped at the deadline before run 93; runs 93 to 140 of the schedule are not
+  recorded and their seeds stay unused. No resume, no further test runs.
+- Reported accuracy is per fault and pooled over these counts, with Wilson CIs;
+  the unequal class sizes are stated wherever pooled numbers appear.
