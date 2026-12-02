@@ -2113,3 +2113,23 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   every unit to be active, which the idle one-shot backup service never is. It
   now requires: units read, at least one active, none failed, and every unit
   active before the run still active after it (`coach_unchanged`).
+- **D-179 item 3, real-data check** (after results; record only): on the 92
+  v0.1 test recordings, the free methods (rules, statistical, random; both
+  views; cuts 15, 30, 60, 120 s; 2,208 diagnoses) were re-run with the code
+  before (37c5995) and after (c20d72c) the v0.2 method changes. Both equal the
+  stored test diagnoses: 0 mismatches. The sha256 of the V2 LLM request body for
+  every run, view and cut (736) is identical before and after.
+
+### D-181 Headroom batch at 30 rps stopped by a harness bug in the proxy check
+- 2026-12-02, after results (first v0.2 run attempt). Record and fix only.
+- The headroom batch (debug, seed 9301, G10, G07, G04, C3 at 30 rps) stopped
+  before its first run: the reset failed 3 times (D-164 rule) with "toxiproxy
+  proxies not answering after 120 s: gw_redis, retriever_redis, worker_redis".
+  No load was sent and no fault was injected; the three failed attempts are in
+  `recordings/v02/headroom-30/runs.jsonl` and `.reset-failed/` on the server.
+- Cause: the D-164 probe speaks Redis only to a proxy named exactly `redis`; the
+  v0.2 Redis proxies have other names, so they got an HTTP request and never
+  answered "200". A harness bug, not a capacity result. Fix: the probe also
+  speaks Redis to names ending in `_redis`; a unit test probes every v0.2 Redis
+  proxy name against a server that answers only PING.
+- Per the owner's rule (stop on any failure) the server work stopped here.

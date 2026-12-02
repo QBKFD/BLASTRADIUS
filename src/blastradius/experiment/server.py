@@ -181,7 +181,7 @@ import json, socket, sys, time
 out = {}
 host = sys.argv[2] if len(sys.argv) > 2 else "toxiproxy"
 for name, port in json.loads(sys.argv[1]):
-    redis = name == "redis"
+    redis = name == "redis" or name.endswith("_redis")  # v0.2: gw_redis, retriever_redis, ...
     msg = b"*1\r\n$4\r\nPING\r\n" if redis else b"GET /healthz HTTP/1.0\r\nHost: p\r\n\r\n"
     want = b"+PONG" if redis else b" 200 "
     deadline = time.monotonic() + 1.0

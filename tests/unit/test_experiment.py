@@ -678,3 +678,34 @@ async def test_v02_hooks_spike_reset_and_post_run(tmp_path: Path) -> None:
     assert result.checks["post_run"]["netem_left"] and not result.ok
     manifest = json.loads((tmp_path / "rec" / run.run_id / "manifest.json").read_text())
     assert manifest["reset"] == {"v02": True}
+
+
+async def test_probe_script_sends_ping_to_every_v02_redis_proxy() -> None:
+    """The D-164 probe must speak Redis to every proxy in front of redis; v0.2
+    names them gw_redis, retriever_redis and worker_redis (headroom run,
+    2026-12-02: the reset failed because they got an HTTP request)."""
+    import asyncio
+    import sys
+
+    from blastradius.experiment.server import PROBE_SCRIPT
+    from blastradius.v02 import topology
+
+    async def strict_redis(reader, writer):
+        data = await reader.read(64)
+        if b"PING" in data:
+            writer.write(b"+PONG\r\n")
+            await writer.drain()
+        writer.close()
+
+    names = ["redis", *topology.proxies_to("redis")]
+    servers = [await asyncio.start_server(strict_redis, "127.0.0.1", 0) for _ in names]
+    targets = json.dumps(
+        [[n, s.sockets[0].getsockname()[1]] for n, s in zip(names, servers, strict=True)]
+    )
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", PROBE_SCRIPT, targets, "127.0.0.1", stdout=asyncio.subprocess.PIPE
+    )
+    out, _ = await proc.communicate()
+    for s in servers:
+        s.close()
+    assert json.loads(out) == dict.fromkeys(names, True)
