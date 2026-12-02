@@ -2269,3 +2269,30 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   moved presence; the load spike moved CPU, latency and presence.
 - Dev set started 20:27 UTC: label dev, seed 30001, `--plan dev` (29 runs), 20
   rps, `recordings/v02/dev` on the server.
+
+### D-187 Freeze and test recording conditions after dev tuning
+- 2026-12-02, during the dev recording, before any dev data was read; owner
+  (conditions and steps), measurement details proposed.
+- After the D-167 and D-169 tuning, freeze and record the test set without
+  asking, if all of these hold:
+  1. Dev set 29 of 29 ok and verified, no qdisc left after any run, no Coach unit
+     changed state in any run.
+  2. Tuning finished for rules, statistical and LLM, with no NEEDS JAKUB item that
+     changes a method, the evidence or the recording.
+  3. Not at ceiling: at least one method is below 100% top-1 component on the dev
+     fault runs.
+  4. Not at floor: no fault condition is missed by every method on all its dev
+     runs.
+  5. LLM spend so far under EUR 3 (ledger total).
+- Measured (proposed): conditions 3 and 4 on the 20 dev fault runs, full view,
+  cut 120 s, with each method's selected setting (rules and statistical from
+  D-167, LLM Haiku with the D-169 selected variant). "Every method" means the
+  three tuned methods; the random baseline is not counted.
+- Then: run all tests, commit the freeze record, tag `v0.2-freeze` (prompt
+  sha256 in the tag message), push, and record the 110 test runs under the
+  server lock (label test, seed 35001 in the D-176 test range, `--plan test`,
+  resumable schedule, Coach backup pause respected). Nothing is scored. Report
+  TEST_COMPLETE when done (as a section of `docs/archive/REPORTS.md`, as the
+  owner chose for reports on 2026-12-02).
+- If any condition fails: stop after tuning and report the reason
+  (MORNING_REPORT section of the same file).
