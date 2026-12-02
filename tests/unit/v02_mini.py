@@ -68,8 +68,18 @@ def write_run(root: Path, name: str, fault: str = "none", seed: int = 1) -> Path
         rt = _span(tid, f"{i:015x}c", 2, t + 0.002, 0.003 + rng.uniform(0, 0.001), {})
         rd = _span(tid, f"{i:015x}d", 3, t + 0.0005, 0.0004,
                    {"db.system": "redis", "net.peer.port": 16379})  # fmt: skip
+        g15 = fault == "g15" and active
+        cc = _span(
+            tid,
+            f"{i:015x}e",
+            3,
+            t + 0.001,
+            0.02 if g15 else 0.007,
+            {"url.full": "http://toxiproxy:18001/classify"},
+            status=2 if g15 else 0,
+        )
         rs = [{"resource": {"attributes": [_attr("service.name", "gateway")]},
-               "scopeSpans": [{"spans": [gw, rd]}]},
+               "scopeSpans": [{"spans": [gw, rd, cc]}]},
               {"resource": {"attributes": [_attr("service.name", "checker")]},
                "scopeSpans": [{"spans": [ck]}]},
               {"resource": {"attributes": [_attr("service.name", "retriever")]},
@@ -108,11 +118,15 @@ def write_run(root: Path, name: str, fault: str = "none", seed: int = 1) -> Path
     (run / "docker_stats.csv").write_text(buf.getvalue())
     (run / "host_vmstat.csv").write_text("ts,st\n" + f"{T0},0\n")
     (run / "incident.json").write_text(json.dumps({"incident_time": utc_iso(INCIDENT)}))
-    (run / "manifest.json").write_text(json.dumps({"phases": {"settle_end": T0 + 30},
-                                                   "loadgen_timeout_s": 10.0}))  # fmt: skip
+    coach = {"units": {"coach-backend.service": {"ActiveState": "active"}}, "error": None}
+    manifest = {"phases": {"settle_end": T0 + 30}, "loadgen_timeout_s": 10.0,
+                "reset": {"coach": coach},
+                "checks": {"post_run": {"clean": True, "coach": coach}}}  # fmt: skip
+    (run / "manifest.json").write_text(json.dumps(manifest))
     names = {"none": ("none", "control_plain"), "block_drop": ("G09", "retriever_empty_index"),
              "memory": ("G14", "worker_memory_pressure"), "queue": ("G13", "worker_crash"),
-             "invisible": ("G01", "llm_partial_503_5pct")}  # fmt: skip
+             "invisible": ("G01", "llm_partial_503_5pct"),
+             "g15": ("G15", "gateway_checker_timeout_20ms")}  # fmt: skip
     fid, fname = names[fault]
     gt = {"run_id": name, "fault_id": "none" if fid == "none" else fid, "fault_name": fname,
           "component": "x", "fault_type": "x"}  # fmt: skip

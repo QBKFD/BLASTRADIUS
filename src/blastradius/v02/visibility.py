@@ -53,6 +53,8 @@ FLOORS = {
     "client": 0.02,
 }
 LATENCY_FLOOR_S = 0.001
+# Fault-window means reported for every run, visible or not.
+KEY_SIGNALS = ("calls->checker.error_share",)
 
 Signal = Callable[["Index", float, float], float | None]
 
@@ -278,7 +280,14 @@ def check_run(run_dir: Path) -> dict:
         if verdict["visible"]:
             visible[name] = {"kind": kind, **verdict}
     kinds = sorted({v["kind"] for v in visible.values()})
+    # Reported whether visible or not: the G15 log of D-177 item 1.
+    key = {}
+    for name in KEY_SIGNALS:
+        _, fn = signals()[name]
+        vals = [x for x in (fn(ix, a, b) for a, b in fault_bins) if x is not None]
+        key[name] = statistics.fmean(vals) if vals else None
     return {
+        "key_values": key,
         "run_id": gt["run_id"],
         "fault_name": gt["fault_name"],
         "component": gt["component"],
