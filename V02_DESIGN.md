@@ -1,6 +1,7 @@
 # BLASTRADIUS v0.2 design proposal
 
-Status: proposal, 2026-12-02, updated with the owner's answers (D-175, D-177).
+Status: proposal, 2026-12-02, updated with the owner's answers (D-175, D-177,
+D-179).
 Built on branch `v02` (D-176); nothing
 here is recorded. Every choice below becomes a DECISIONS.md entry, marked owner or
 proposed, before any v0.2 recording (see "Preregistration plan"). Numbers marked
@@ -111,9 +112,10 @@ memory_saturation, added_latency, network_loss, misconfiguration, none}.
 `network_loss` is now injected, and one fault is injected at the gateway (D-175).
 
 Each fault lasts 120 s; scored window and incident time as in v0.1 (D-160, D-120).
-15 fault conditions are defined. **The dev and test schedules use 9 of them**
-(D-177): G01, G03, G06, G09, G10, G11, G12, G14 and G15. G02, G04, G05, G07, G08
-and G13 stay defined for debug runs, and G04 and G07 for the headroom runs.
+15 fault conditions are defined. **The dev and test schedules use 10 of them**
+(D-177, G07 back by D-179): G01, G03, G06, G07, G09, G10, G11, G12, G14 and G15.
+G02, G04, G05, G08 and G13 stay defined for debug runs, and G04 for the headroom
+runs.
 
 | ID | Component | Fault type | Grade | Injection | Depth below gateway | Origin |
 |---|---|---|---|---|---|---|
@@ -156,9 +158,9 @@ Notes:
   cause is the entry point. 20 ms confirmed for now (D-177); the debug runs log
   the share of checker calls that time out, and under 50% leads to a proposal
   of 8 to 10 ms before the freeze.
-- **Component balance** of the 9 scheduled faults (D-177): mock_llm 2,
-  retriever 2, redis 2, checker 1, worker 1, gateway 1. `cpu_saturation` and
-  `rate_limited` are no longer injected and stay in the label vocabulary.
+- **Component balance** of the 10 scheduled faults (D-179): retriever 3,
+  mock_llm 2, redis 2, checker 1, worker 1, gateway 1. `rate_limited` is no
+  longer injected and stays in the label vocabulary.
   The methods are not given the catalog, so the skew is not usable by design, but
   it is stated with the results.
 
@@ -219,8 +221,8 @@ Europe/Berlin.
   the spans per request of v0.1, which passed at 30 rps).
 - At each candidate, one debug run each of the heaviest conditions: G10 (redis
   down: retriever falls back to CPU), G07 (retriever CPU), G04 (mock_llm 429:
-  retries in two callers) and the load-spike decoy (x1.5). G04 and G07 are
-  headroom-only conditions (D-177).
+  retries in two callers) and the load-spike decoy (x1.5). G04 is a
+  headroom-only condition (D-177, D-179).
 - Implemented in `blastradius.v02.capacity` (offline, tested; not run yet):
   `survey` reads the host state, the run monitors sample `MemAvailable` every 2 s,
   each run records the Coach units before and after (`systemctl show`, read only),
@@ -249,23 +251,24 @@ more containers to reset and more data to export; planning figure 480 s, so
 | Set | Composition | Runs | Hours (estimate) |
 |---|---|---|---|
 | Headroom | 4 runs per candidate, up to 3 candidates | 4 to 12 | 0.5 to 1.6 |
-| Debug | 1 per scheduled condition | 12 | 1.6 |
-| Dev | 2 per condition (2 blocks of 12) | 24 | 3.2 |
-| Test | 8 per condition (8 blocks of 12) | 96 | 12.8 |
+| Debug | 1 per scheduled condition | 13 | 1.7 |
+| Dev | 2 per fault, 3 per control type | 29 | 3.9 |
+| Test | 8 per fault, 10 per control type | 110 | 14.7 |
 
 - Recording window per night: 18:15 to 05:45 UTC (11.5 h), pausing for 25 minutes
   around the Coach backup (03:30 Europe/Berlin; D-175: no run starts if it would
   overlap the pause): about 11 h, **about 83 runs per night**.
-- Counts by D-177 (owner: cut for speed), superseding the 180 test runs of D-175.
-  Dev fits in one night. Test needs 2 nights (6 blocks, then 2); the runner
-  resumes inside a block, and only complete blocks are balanced.
-- Test: 72 fault runs and 24 controls. Per condition n = 8 (Wilson interval at
-  8 of 8 is 0.68 to 1.00). Power of the two preregistered comparisons and CI
-  widths at these counts: D-177. In short, a top-1 difference of 0.15 to 0.20 is
-  detectable, 0.10 is not, and the false-alarm comparison has power 0.64 at the
-  strict Holm bound for a v0.1-sized gap.
-- Dev caveat: 2 runs per condition gives the tuning procedures 18 fault runs and
-  6 controls.
+- Counts by D-179 (amends D-177): 8 blocks of the 13 conditions plus 6 extra
+  control runs dealt over the first 6 blocks (`--plan test`); dev 2 blocks plus 3
+  extra controls (`--plan dev`). Dev fits in one night; test needs 2 nights. The
+  runner resumes inside a block, and only complete blocks are balanced.
+- Test: 80 fault runs and 30 controls. Per fault n = 8 (8 of 8 gives 0.68 to
+  1.00), per control type n = 10. Power of the two preregistered comparisons
+  (D-179): a top-1 difference of 0.15 has power 0.93 at the strict Holm bound,
+  0.10 has 0.55; the false-alarm comparison has 0.88 for a v0.1-sized gap
+  (rules 0.35 vs 0.00).
+- Dev caveat: 2 runs per fault gives the tuning procedures 20 fault runs and 9
+  controls.
 
 ## LLM budget (project cap EUR 10, D-175)
 
@@ -287,24 +290,24 @@ Cost per call at 10,000 / 300: Haiku EUR 0.00127 (standard); Opus EUR 0.0506
 
 | Item | API | Calls | EUR |
 |---|---|---|---|
-| Dev prompt tuning, Haiku, up to 3 variants x 24 dev runs | standard | 72 | 0.09 |
+| Dev prompt tuning, Haiku, up to 3 variants x 29 dev runs | standard | 87 | 0.11 |
 | Pre-freeze measurement, 5 dev calls per model | standard | 10 | 0.26 |
-| Test, Haiku, 96 runs x 2 views, 120 s | standard | 192 | 0.24 |
-| Test, Haiku extras on the subset: samples 2 and 3, cuts 15/30/60 s, full view | standard | 300 | 0.38 |
-| Test, Opus, all 96 runs, full view, 120 s (D-175) | batch | 96 | 2.43 |
+| Test, Haiku, 110 runs x 2 views, 120 s | standard | 220 | 0.28 |
+| Test, Haiku extras on the subset: samples 2 and 3, cuts 15/30/60 s, full view | standard | 325 | 0.41 |
+| Test, Opus, all 110 runs, full view, 120 s (D-175) | batch | 110 | 2.78 |
 | Reserve | | | 1.00 |
-| **Total new spend** | | | **4.40** |
-| **Project total** with EUR 1.87 spent | | | **6.28** |
+| **Total new spend** | | | **4.84** |
+| **Project total** with EUR 1.87 spent | | | **6.71** |
 
-- Subset for the Haiku extras: seeded and stratified, 5 runs per condition (60
+- Subset for the Haiku extras: seeded and stratified, 5 runs per condition (65
   runs), drawn from run ids before scoring, as D-173.
 - Opus runs on every test run through the Message Batches API (D-175), so it has
   every test fault run and joins both preregistered families. Batch items that
   come back errored, expired or canceled stay counted as spent; whether they are
   billed is unverified (D-177).
-- Sensitivity: EUR 7.75 project total at 15,000 input tokens per call, EUR 9.23
-  at 20,000. If the pre-freeze measurement breaks the cap, work stops for an
-  owner decision (as D-064).
+- Sensitivity: EUR 8.38 project total at 15,000 input tokens per call, EUR 10.05
+  at 20,000 (over the cap). If the pre-freeze measurement breaks the cap, work
+  stops for an owner decision (as D-064).
 
 ## Preregistration plan
 
@@ -322,14 +325,14 @@ starts; anything changed after a later step is logged as made after results.
    one raw signal the methods receive (errors, latency, block rate, CPU, anon
    memory, queue depth); a fault with none is reported, and the evidence is
    fixed, not the fault.
-3. **Before dev recording**: catalog frozen; run counts (D-177); seed ranges (proposed:
+3. **Before dev recording**: catalog frozen; run counts (D-179); seed ranges (proposed:
    dev 30000 to 34999, test 35000 to 39999); the blocked schedule.
 4. **Before any method runs on v0.2 data**: primary metric and scoring, written as
    one entry:
    - primary family 1: top-1 component accuracy, full view, cut 120 s, sample 1,
      all test fault runs pooled; each method against the rule baseline
      (statistical, Haiku 5.5, Opus 5.5); exact McNemar; paired bootstrap CI;
-   - primary family 2 (D-175): false alarm rate on the 24 test controls, same
+   - primary family 2 (D-175): false alarm rate on the 30 test controls, same
      methods against the rule baseline, exact McNemar on paired control outcomes;
    - Holm over both families together, alpha 0.05;
    - scoring rules for the new cases: G11 is scored as (redis, network_loss);
@@ -338,10 +341,14 @@ starts; anything changed after a later step is logged as made after results.
      evidence cuts, time to diagnosis, cost.
 5. **Dev**: method changes are limited to the topology description, the new
    features (anon memory, queue metrics) and the D-167 and D-169 tuning
-   procedures, re-run on v0.2 dev data. Before this step the methods still use
-   the v0.1 topology and ignore retriever and worker data (D-178 lists what has
-   to change). Block rate and queue depth must be in every method's evidence,
-   the LLM summary included (D-178).
+   procedures, re-run on v0.2 dev data. The methods are already v0.2-aware
+   (D-179): a view carries its topology, the rules read block share and queue
+   depth on their own, the statistical method scores the queue gauges, and the
+   LLM prompt, schema and summary use the v0.2 components. v0.1 outputs are
+   unchanged (golden test). The thresholds of the new rules are untuned
+   defaults for the dev procedure. If the visibility check finds G09 not
+   visible, a higher malicious share of the load mix for all runs is proposed
+   before dev; the fault is not changed (D-179).
 6. **Freeze** (D-042): tag `v0.2-freeze`, values logged; then the test set.
 
 ## Open questions

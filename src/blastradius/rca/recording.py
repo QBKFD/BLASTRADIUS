@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from blastradius.rca.topology import JOBS
+from blastradius.rca.topology import JOBS, V01, Topology
 
 FULL = "full"
 APP_ONLY = "app_only"
@@ -139,6 +139,8 @@ class View:
     docker: tuple[DockerRow, ...] | None  # None in the app-only view
     vmstat: tuple[VmstatRow, ...] | None  # None in the app-only view
     settle_end: float | None = None  # from the manifest; baselines start after it
+    # System description the methods get (D-131, D-179); v0.1 unless chosen.
+    topology: Topology = V01
 
     @property
     def analysis_start(self) -> float:
@@ -382,15 +384,20 @@ def load_incident_time(run_dir: Path) -> float:
     return parse_utc(json.loads((Path(run_dir) / INCIDENT_FILE).read_text())["incident_time"])
 
 
-def is_app_series(s: Series) -> bool:
+def is_app_series(s: Series, topology: Topology = V01) -> bool:
     """App-only view: series scraped from the three services, without `up` and
     scrape metadata (PLAN.md, D-132)."""
     if s.name == "up" or s.name.startswith("scrape_"):
         return False
-    return s.labels.get("job") in APP_JOBS
+    return s.labels.get("job") in frozenset(topology.jobs.values())
 
 
-def load_view(run_dir: Path, kind: str, cut_s: float | None = DEFAULT_CUT_S) -> View:
+def load_view(
+    run_dir: Path,
+    kind: str,
+    cut_s: float | None = DEFAULT_CUT_S,
+    topology: Topology = V01,
+) -> View:
     """Build an RCA view. With `cut_s`, keep only what was observable by incident
     time + cut_s (D-133). `cut_s=None` keeps the whole recording."""
     if kind not in VIEWS:
@@ -405,7 +412,7 @@ def load_view(run_dir: Path, kind: str, cut_s: float | None = DEFAULT_CUT_S) -> 
         docker = load_docker(run_dir / DOCKER_FILE)
         vmstat = load_vmstat(run_dir / VMSTAT_FILE)
     else:
-        series = [s for s in series if is_app_series(s)]
+        series = [s for s in series if is_app_series(s, topology)]
     end_candidates = [s.end for s in spans[-1:]] + [r.visible_ts for r in requests[-1:]]
     end_candidates += [s.samples[-1][0] for s in series if s.samples]
     view = View(
@@ -417,6 +424,7 @@ def load_view(run_dir: Path, kind: str, cut_s: float | None = DEFAULT_CUT_S) -> 
         docker=None if docker is None else tuple(docker),
         vmstat=None if vmstat is None else tuple(vmstat),
         settle_end=meta.settle_end,
+        topology=topology,
     )
     if cut_s is not None:
         view = view.cut(min(view.end, load_incident_time(run_dir) + cut_s))

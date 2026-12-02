@@ -27,7 +27,6 @@ from dataclasses import dataclass
 
 from blastradius.rca.features import Evidence, baseline_window
 from blastradius.rca.recording import View
-from blastradius.rca.topology import CALLEES, COMPONENTS
 from blastradius.rca.types import NO_FAULT, Candidate, Diagnosis
 
 LATENCY = "latency"  # resolved to a fault type per component
@@ -51,6 +50,9 @@ SCORED: dict[str, tuple[int, str, str]] = {
     "d_mem_frac": (1, "memory_saturation", "share"),
 }
 CATEGORICAL_PREFIXES = ("attr:", "m_attr:")
+# v0.2 queue gauges (D-178, D-179): a rise is scored as latency, typed by the
+# container's resources like any latency feature. v0.1 recordings have none.
+GAUGE_PREFIX = "m_gauge:"
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,7 @@ class StatParams:
     rel_sd_floor: float = 0.05  # times and CPU: fraction of the baseline mean
     time_sd_floor_s: float = 0.001
     cpu_sd_floor_pct: float = 1.0
+    count_sd_floor: float = 1.0  # queue gauges, messages (v0.2)
 
 
 def spec(feature: str) -> tuple[int, str, str] | None:
@@ -72,6 +75,8 @@ def spec(feature: str) -> tuple[int, str, str] | None:
         return SCORED[feature]
     if feature.startswith(CATEGORICAL_PREFIXES):
         return (0, "misconfiguration", "share")
+    if feature.startswith(GAUGE_PREFIX):
+        return (1, LATENCY, "count")
     return None
 
 
@@ -91,6 +96,8 @@ def _floor(kind: str, mean: float, p: StatParams) -> float:
         return p.share_sd_floor
     if kind == "time":
         return max(p.time_sd_floor_s, p.rel_sd_floor * abs(mean))
+    if kind == "count":
+        return max(p.count_sd_floor, p.rel_sd_floor * abs(mean))
     return max(p.cpu_sd_floor_pct, p.rel_sd_floor * abs(mean))
 
 
@@ -136,6 +143,8 @@ def type_scores(z: dict[str, float], threshold: float) -> dict[str, float]:
 
 def diagnose(view: View, incident_time: float, params: StatParams | None = None) -> Diagnosis:
     p = params or StatParams()
+    COMPONENTS = view.topology.components
+    CALLEES = view.topology.callees
     ev = Evidence(view)
     b0, b1 = baseline_window(incident_time, p.baseline_s, p.gap_s, view.analysis_start)
     base_bins = bins(b0, b1, p)
@@ -148,7 +157,7 @@ def diagnose(view: View, incident_time: float, params: StatParams | None = None)
     def by_score(cs):
         return sorted(cs, key=lambda c: (-score[c], COMPONENTS.index(c)))
 
-    roots = [c for c in anomalous if not any(k in anomalous for k in CALLEES[c])]
+    roots = [c for c in anomalous if not any(k in anomalous for k in CALLEES.get(c, ()))]
     others = [c for c in anomalous if c not in roots]
     candidates: list[Candidate] = []
     for c in by_score(roots) + by_score(others):

@@ -63,6 +63,7 @@ def plan_runs(
     blocks: int | None = None,
     faults: list[str] | None = None,
     resume: bool = False,
+    extras: dict[str, int] | None = None,
 ) -> list[PlannedRun]:
     """The runs still to do. A block schedule is written once; --resume reads it
     back, checks it is the one these arguments give, and drops recorded indices."""
@@ -75,7 +76,7 @@ def plan_runs(
         return fixed_order(seed, faults, label)
     if not blocks:
         raise SystemExit("give --blocks or --faults")
-    rebuilt = S.build_block_schedule(seed, F.SCHEDULE_IDS, blocks, label)
+    rebuilt = S.build_block_schedule(seed, F.SCHEDULE_IDS, blocks, label, extras=extras)
     if resume:
         stored = S.read_schedule(root, seed)
         S.check_same_plan(stored, rebuilt)
@@ -99,7 +100,8 @@ def main() -> None:
     p.add_argument("--label", required=True, choices=["debug", "dev", "test"])
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--faults", help="fixed order, comma list, e.g. G01,G11,C2")
-    group.add_argument("--blocks", type=int, help="seeded blocks of the 12 conditions (D-177)")
+    group.add_argument("--blocks", type=int, help="seeded blocks of the 13 conditions")
+    group.add_argument("--plan", choices=sorted(S.PLANS), help="D-179 counts (dev or test)")
     p.add_argument("--resume", action="store_true", help="continue a written block schedule")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--rate", type=float, required=True)
@@ -110,9 +112,12 @@ def main() -> None:
     args = p.parse_args()
     repo = Path.cwd()
     check_label_seed(args.label, args.seed, frozen=server.is_frozen(repo, S.FREEZE_TAG))
+    blocks, extras = S.PLANS[args.plan] if args.plan else (args.blocks, None)
+    if args.plan and args.plan != args.label:
+        raise SystemExit(f"--plan {args.plan} needs --label {args.plan}")
     runs = plan_runs(
-        args.label, args.seed, args.root, args.blocks,
-        args.faults.split(",") if args.faults else None, args.resume,
+        args.label, args.seed, args.root, blocks,
+        args.faults.split(",") if args.faults else None, args.resume, extras,
     )  # fmt: skip
     sha = server.git_sha(repo)
     cat = F.catalog(g04_rps=args.g04_rps)

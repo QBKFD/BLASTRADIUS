@@ -1,6 +1,6 @@
 """v0.2 run schedule: seeded blocks, resume, and the Coach backup pause (D-175, D-176).
 
-Each block holds every scheduled condition once (12 of them, D-177) in a seeded order,
+Each block holds every scheduled condition once (13 of them, D-179) in a seeded order,
 so a batch stopped at a block boundary leaves balanced classes (v0.1 stopped at
 92 of 140 runs with unequal classes, D-172). The schedule, with its run ids, is
 written once before the first run; `--resume` reads it back and runs the
@@ -20,6 +20,13 @@ from zoneinfo import ZoneInfo
 
 from blastradius.experiment.schedule import BASELINE_JITTER_S, PlannedRun, load_seed, new_run_id
 
+# Counts (D-179): test 8 blocks of the 13 conditions plus 2 extra runs per control
+# type (8 per fault, 10 per control type, 110 runs); dev 2 blocks plus 1 extra
+# run per control type (2 per fault, 3 per control type, 29 runs).
+PLANS = {
+    "test": (8, {"C1": 2, "C2": 2, "C3": 2}),
+    "dev": (2, {"C1": 1, "C2": 1, "C3": 1}),
+}
 DEV_SEEDS = range(30_000, 35_000)  # proposed in V02_DESIGN.md, step 3
 TEST_SEEDS = range(35_000, 40_000)
 FREEZE_TAG = "v0.2-freeze"
@@ -31,16 +38,23 @@ def build_block_schedule(
     n_blocks: int,
     label: str,
     run_id: Callable[[], str] = new_run_id,
+    extras: dict[str, int] | None = None,
 ) -> list[PlannedRun]:
-    """Order, load seeds and jitter depend only on seed, ids and n_blocks."""
+    """Every block holds each id once; `extras` (extra runs per id) are dealt
+    round-robin over the blocks, so block b gets extra items b, b + n, ... Order,
+    load seeds and jitter depend only on the arguments."""
     ids = list(ids)
     if len(set(ids)) != len(ids) or not ids or n_blocks < 1:
         raise ValueError("need distinct ids and at least one block")
+    extra_list = [i for i, n in sorted((extras or {}).items()) for _ in range(n)]
+    if any(i not in ids for i in extra_list):
+        raise ValueError("extras must be scheduled ids")
     order_rng = random.Random(f"blocks:{seed}")
     jitter_rng = random.Random(f"jitter:{seed}")
     runs = []
-    for _ in range(n_blocks):
-        for fid in order_rng.sample(ids, len(ids)):
+    for b in range(n_blocks):
+        block = ids + extra_list[b::n_blocks]
+        for fid in order_rng.sample(block, len(block)):
             i = len(runs)
             runs.append(
                 PlannedRun(

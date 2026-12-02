@@ -2016,3 +2016,85 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
 - **G07**: the review lists retriever CPU (G07) among the faults likely to
   separate the methods; D-177 dropped it from the schedules. Not changed here;
   owner decision.
+
+### D-179 G07 back, 30 controls, 110 test runs; methods made v0.2-aware (amends D-177, D-178)
+- 2026-12-02, before any v0.2 recording or method run on v0.2 data. Owner, except
+  where marked proposed.
+1. **G07 (retriever CPU) back** in the schedules: 10 fault conditions (G01, G03,
+   G06, G07, G09, G10, G11, G12, G14, G15) and 3 control types. Component
+   balance: retriever 3, mock_llm 2, redis 2, checker 1, worker 1, gateway 1.
+   `rate_limited` stays uninjected; `cpu_saturation` is injected again.
+2. **Counts.** Test: 8 per fault, 10 per control type: 80 fault runs, 30
+   controls, **110 runs** (8 blocks of the 13 conditions plus 6 extra control runs
+   dealt over the first 6 blocks; about 14.7 h at 480 s per run, 2 nights).
+   Dev (proposed): 2 per fault, 3 per control type, 29 runs (2 blocks plus 3
+   extra controls; about 3.9 h). Debug: 1 per condition, 13 runs. Runner:
+   `--plan test` or `--plan dev`.
+   - Power (exact McNemar, Holm over the 6 tests of both families; at the
+     strict bound 0.05/6 and at 0.05):
+     | Comparison | n | Scenario | Power, strict / loose |
+     |---|---|---|---|
+     | top-1 component | 80 | +0.15, back 0 | 0.93 / 0.99 |
+     | top-1 component | 80 | +0.20, back 0.05 | 0.74 / 0.91 |
+     | top-1 component | 80 | +0.10, back 0 | 0.55 / 0.82 |
+     | top-1 component | 80 | +0.10, back 0.05 | 0.20 / 0.44 |
+     | false alarm | 30 | rules 0.35 vs 0.00 | 0.88 / 0.98 |
+     | false alarm | 30 | rules 0.25 vs 0.00 | 0.49 / 0.80 |
+     | false alarm | 30 | rules 0.30 vs 0.05 | 0.33 / 0.62 |
+   - Wilson 95% CIs: per fault at n = 8 as D-177 (8 of 8: 0.68 to 1.00); per
+     control type at n = 10 (0 of 10: 0.00 to 0.28); pooled faults at n = 80
+     (72 of 80: 0.81 to 0.95; 40 of 80: 0.39 to 0.61); all controls at n = 30
+     (0 of 30: 0.00 to 0.11; 10 of 30: 0.19 to 0.51).
+   - LLM budget at 10,000 input and 300 output tokens per call: dev tuning 87
+     Haiku calls EUR 0.11; pre-freeze measurement EUR 0.26; Haiku 110 runs x 2
+     views EUR 0.28; Haiku extras on a 65-run subset (5 per condition) EUR 0.41;
+     Opus on all 110 runs by batch EUR 2.78; reserve EUR 1.00. New EUR 4.84,
+     project EUR 6.71 of EUR 10 (EUR 8.38 at 15,000 input tokens; EUR 10.05 at
+     20,000, which breaks the cap: the pre-freeze measurement decides, D-064).
+3. **Methods made v0.2-aware** (before any v0.2 data; details proposed):
+   - `rca/topology.py` gains a `Topology` type. `V01` is the old module
+     constants, unchanged; `V02` comes from `v02/topology.py`. A view carries
+     its topology (`load_view(..., topology=V02)`); features, rules, the
+     statistical method, the random baseline and the LLM summary, prompt, schema
+     and parser read components, callees, jobs, ports and container names from
+     it. The app-only view keeps the jobs of the view's topology.
+   - V02 description given to every method: components, calls, the per-request
+     order (redis counter, checker asking retriever, mock_llm if allowed, audit
+     event to a redis stream; the worker reads the stream on its own schedule
+     and calls mock_llm and retriever), which components have server spans and
+     metrics, jobs and the proxy port map. No failure handling and no fault
+     information (as v0.1's description).
+   - Rule baseline: blames the deepest components that fired (a component is
+     ranked only if no component it calls, directly or not, fired; on v0.1 this
+     is exactly "callees first, gateway only if none fired"). With the v0.2
+     defaults (`independent_output_rules`), a change in a block share
+     (`...verdict=block`, `...decision=blocked`) of at least 0.02 fires
+     misconfiguration on its own, even when an error rule fired, and a rise of
+     `m_gauge:worker_queue_pending` of at least 20 fires latency (typed by
+     container resources). Both thresholds are untuned defaults for the dev
+     procedure (D-167). v0.1 keeps `RuleParams()` (D-171).
+   - Statistical method: `m_gauge:` features are scored (one-sided rise, latency
+     group, typed by resources; SD floor 1 message or 5% of the mean).
+   - LLM: prompt, schema enum and legend per topology; the legend adds
+     `m_gauge:`; the parser rejects a component outside the view's topology.
+     v0.1 prompt texts and hashes are unchanged.
+   - **v0.1 reproduces exactly**: `tests/unit/test_v01_golden.py` compares rules,
+     statistical and random candidates and the sha256 of every LLM request body
+     (V1, V2, V3) on the synthetic recordings, both views, all cuts, with a golden
+     file written by the code before these changes (commit 2f3d0b4). On the 92
+     real v0.1 test recordings, the free methods were re-run and compared with
+     the stored test diagnoses, and the LLM request bodies were hashed before and
+     after the change (result in the report of this entry's commit).
+   - Not done yet: random-guess baselines in `eval/scoring.py` assume 5
+     candidates (v0.2 has 7, and 6 x 8 + 1 = 49 pairs); the v0.2 evaluation
+     driver.
+4. **G09**: if the visibility check (D-178) finds G09 not visible in the debug
+   runs, propose raising the malicious share of the load mix for all runs,
+   before dev. The fault itself is not changed.
+- **Server work approved** (owner), under the lock, in order, stopping on any
+  failure: (a) capacity survey (read only), report the Coach units found, stop
+  if none match `coach-backend*`; (b) stop the v0.1 stack cleanly and build the
+  v0.2 images on branch v02; (c) headroom runs per the six rules, pick the rate;
+  (d) debug runs, then the visibility check and the G15 timeout share. Nothing
+  of the Coach backend is stopped, restarted or changed. Stop and report before
+  dev runs.

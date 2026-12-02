@@ -17,9 +17,11 @@ from blastradius.injector.interfaces import ContainerControl, RedisProbe
 from blastradius.v02 import topology
 
 ALL_IDS = (*(f"G{i:02d}" for i in range(1, 16)), "C1", "C2", "C3")
-# The 12 conditions in the dev and test schedules (D-177). The others stay
-# defined for debug and headroom runs.
-SCHEDULE_IDS = ("G01", "G03", "G06", "G09", "G10", "G11", "G12", "G14", "G15", "C1", "C2", "C3")
+# The 13 conditions in the dev and test schedules (D-177, G07 back by D-179). The
+# others stay defined for debug and headroom runs.
+SCHEDULE_IDS = (
+    "G01", "G03", "G06", "G07", "G09", "G10", "G11", "G12", "G14", "G15", "C1", "C2", "C3",
+)  # fmt: skip
 
 
 class AdminApi(Protocol):
@@ -380,7 +382,7 @@ class LoadSpikeDecoy(PlainControl):
 
 def catalog(g04_rps: float, duration_s: int = 120) -> dict[str, V02Fault]:
     """Every defined condition, keyed by id (G01 to G15, C1 to C3); the schedules
-    use SCHEDULE_IDS (D-177). G04's rate is set after the capacity check, as F3's
+    use SCHEDULE_IDS (D-177, D-179). G04's rate is set after the capacity check, as F3's
     was (D-110)."""
     faults: dict[str, V02Fault] = {
         "G01": llm_errors("G01", 0.05),

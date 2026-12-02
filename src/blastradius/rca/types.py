@@ -4,10 +4,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from blastradius.rca.topology import COMPONENTS
+from blastradius.rca.topology import COMPONENTS, TOPOLOGIES, Topology
 
 NONE = "none"
+# v0.1 candidate list (its LLM prompt and schema list exactly these).
 CANDIDATE_COMPONENTS = (*COMPONENTS, NONE)
+# Any component of any system is a valid label (D-179); a method only proposes
+# the components of its view's topology.
+KNOWN_COMPONENTS = frozenset(c for t in TOPOLOGIES.values() for c in t.components) | {NONE}
+
+
+def candidate_components(topology: Topology) -> tuple[str, ...]:
+    return (*topology.components, NONE)
+
+
 FAULT_TYPES = (
     "unavailable",
     "error_responses",
@@ -27,7 +37,7 @@ class Candidate:
     fault_type: str
 
     def __post_init__(self) -> None:
-        if self.component not in CANDIDATE_COMPONENTS:
+        if self.component not in KNOWN_COMPONENTS:
             raise ValueError(f"unknown component {self.component!r}")
         if self.fault_type not in FAULT_TYPES:
             raise ValueError(f"unknown fault type {self.fault_type!r}")

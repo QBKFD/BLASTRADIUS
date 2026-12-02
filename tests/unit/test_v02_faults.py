@@ -185,10 +185,10 @@ async def no_sleep(_: float) -> None:
 def test_catalog_ids_labels_and_balance() -> None:
     cat = F.catalog(g04_rps=6.0)
     assert list(cat) == list(F.ALL_IDS) and len(cat) == 18
-    assert len(F.SCHEDULE_IDS) == 12 and set(F.SCHEDULE_IDS) <= set(F.ALL_IDS)
+    assert len(F.SCHEDULE_IDS) == 13 and set(F.SCHEDULE_IDS) <= set(F.ALL_IDS)
     scheduled = [cat[i] for i in F.SCHEDULE_IDS if cat[i].fault_id != "none"]
     assert Counter(f.component for f in scheduled) == {
-        "mock_llm": 2, "retriever": 2, "redis": 2, "checker": 1, "worker": 1, "gateway": 1,
+        "mock_llm": 2, "retriever": 3, "redis": 2, "checker": 1, "worker": 1, "gateway": 1,
     }  # fmt: skip
     for f in cat.values():
         assert f.component in VOCAB_COMPONENTS and f.fault_type in VOCAB_TYPES

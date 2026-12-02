@@ -21,7 +21,6 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from blastradius.rca.recording import RUNNING, Series, Span, View
-from blastradius.rca.topology import COMPONENTS, ENTRY, JOBS, client_target, container_component
 
 REQUESTS_TOTAL = "http_server_requests_total"
 DURATION = "http_server_request_duration_seconds"
@@ -145,6 +144,7 @@ def _share(events: list, pred, min_events: int) -> float | None:
 class Evidence:
     def __init__(self, view: View, params: FeatureParams | None = None) -> None:
         self.view = view
+        self.topology = view.topology
         self.params = params or FeatureParams()
         self._index_spans(view.spans)
         self._index_requests()
@@ -158,12 +158,12 @@ class Evidence:
         calls: dict[str, list] = defaultdict(list)
         client_by_trace: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
         for sp in spans:
-            if sp.kind == "server" and sp.service in COMPONENTS:
+            if sp.kind == "server" and sp.service in self.topology.components:
                 served[sp.service].append(
                     (sp.end, http_status(sp.attributes), sp.duration, sp.attributes, sp)
                 )
             elif sp.kind == "client":
-                target = client_target(sp.attributes)
+                target = self.topology.client_target(sp.attributes)
                 if target is not None:
                     calls[target].append((sp.end, call_outcome(sp), sp.duration))
                 client_by_trace[(sp.trace_id, sp.service)].append((sp.start, sp.end))
@@ -172,9 +172,9 @@ class Evidence:
             for end, _, dur, _, sp in events:
                 waits = client_by_trace.get((sp.trace_id, sp.service), [])
                 excl[c].append((end, dur - _union_within(waits, sp.start, sp.end)))
-        self.served = {c: _Sorted(served.get(c, [])) for c in COMPONENTS}
-        self.calls = {c: _Sorted(calls.get(c, [])) for c in COMPONENTS}
-        self.excl = {c: _Sorted(excl.get(c, [])) for c in COMPONENTS}
+        self.served = {c: _Sorted(served.get(c, [])) for c in self.topology.components}
+        self.calls = {c: _Sorted(calls.get(c, [])) for c in self.topology.components}
+        self.excl = {c: _Sorted(excl.get(c, [])) for c in self.topology.components}
         values: dict[str, dict[str, set]] = defaultdict(lambda: defaultdict(set))
         for c, events in served.items():
             for *_, attrs, _ in events:
@@ -188,9 +188,9 @@ class Evidence:
                 for k, vs in sorted(values[c].items())
                 if len(vs) <= self.params.max_categories
             }
-            for c in COMPONENTS
+            for c in self.topology.components
         }
-        self.has_server_spans = {c: bool(served.get(c)) for c in COMPONENTS}
+        self.has_server_spans = {c: bool(served.get(c)) for c in self.topology.components}
 
     def _index_requests(self) -> None:
         events = []
@@ -200,7 +200,8 @@ class Evidence:
                 dur = (r.latency_ms or 0.0) / 1000.0
                 events.append((r.visible_ts, outcome, dur))
         if events:
-            self.calls[ENTRY] = _Sorted(events + self.calls[ENTRY].events)
+            entry = self.topology.entry
+            self.calls[entry] = _Sorted(events + self.calls[entry].events)
 
     def _index_series(self, series: tuple[Series, ...]) -> None:
         by_job: dict[str, list[Series]] = defaultdict(list)
@@ -256,7 +257,7 @@ class Evidence:
             return
         rows: dict[str, list] = defaultdict(list)
         for d in self.view.docker:
-            c = container_component(d.container)
+            c = self.topology.container_component(d.container)
             if c is not None:
                 running = d.state == RUNNING
                 frac = memory_fraction(d) if running else None
@@ -267,12 +268,12 @@ class Evidence:
     # features
 
     def features(self, c: str, t0: float, t1: float) -> dict[str, float]:
-        if c not in COMPONENTS:
+        if c not in self.topology.components:
             raise ValueError(c)
         out: dict[str, float | None] = {}
         self._trace_features(c, t0, t1, out)
-        if c in JOBS:
-            self._metric_features(JOBS[c], t0, t1, out)
+        if c in self.topology.jobs:
+            self._metric_features(self.topology.jobs[c], t0, t1, out)
         if self.view.docker is not None:
             self._docker_features(c, t0, t1, out)
         return {k: v for k, v in out.items() if v is not None}
