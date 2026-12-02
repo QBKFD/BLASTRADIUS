@@ -2252,3 +2252,20 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   as D-182, over every headroom and debug run). Gate passes: dev set and the
   D-167 and D-169 tuning (LLM through the guard, cap EUR 10). G15 outside 0.5 to
   0.9: stop and report. No freeze, no test runs.
+
+### D-186 Gate passed after D-185; dev set started
+- 2026-12-02, after results (debug runs G09, G15, C1, seed 9403, 20 rps, 20:02
+  to 20:26 UTC, after the stack was rebuilt with the 20% load mix and the 12 ms
+  G15 config). Record only.
+- All three runs ok, verified, qdisc clean, no container change.
+- Gate (`blastradius.v02.gate`, debug runs of seeds 9401 and 9403, the later
+  runs replacing G09, G15 and the plain control; headroom 30 and 20 rps):
+  **passed**. G15: 0.805 of the gateway's checker calls failed in the fault
+  window (band 0.5 to 0.9). G09 visible: block rate, client 403 share and anon
+  memory. Every fault visible; Coach units unchanged in every run; no qdisc
+  left.
+- Control check (information, not a gate condition): the new plain control
+  moved one anon memory signal over the visibility threshold; the restart decoy
+  moved presence; the load spike moved CPU, latency and presence.
+- Dev set started 20:27 UTC: label dev, seed 30001, `--plan dev` (29 runs), 20
+  rps, `recordings/v02/dev` on the server.
