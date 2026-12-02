@@ -36,6 +36,7 @@ from blastradius.eval.stats import wilson
 from blastradius.llm.budget import BudgetError, BudgetGuard, LLMClient, load_prices
 from blastradius.rca import llm_method
 from blastradius.rca.recording import FULL, VIEWS, load_ground_truth, load_incident_time, load_view
+from blastradius.rca.topology import TOPOLOGIES, V01, Topology
 
 CUT_S = 120.0  # same evidence window as the other methods (D-133, D-167)
 KEY_NAME = "ANTHROPIC_API_KEY"
@@ -77,16 +78,17 @@ def run_one(
     purpose: str,
     build: Callable[..., dict] = llm_method.build_request,
     cut_s: float = CUT_S,
+    topology: Topology = V01,
 ) -> dict:
     """One diagnosis. Returns the request text, usage and parsed answer."""
     incident = load_incident_time(run_dir)
-    view = load_view(run_dir, kind, cut_s=cut_s)
+    view = load_view(run_dir, kind, cut_s=cut_s, topology=topology)
     request = build(view, incident, model)
     user_text = request["messages"][0]["content"]
     t0 = time.perf_counter()
     resp = guard.call(client, purpose=purpose, **request)
     seconds = time.perf_counter() - t0
-    parsed = llm_method.parse_answer(resp.text, resp.stop_reason)
+    parsed = llm_method.parse_answer(resp.text, resp.stop_reason, topology)
     u = resp.usage
     return {
         "run_id": run_dir.name,
@@ -154,11 +156,13 @@ def cmd_tokens(args: argparse.Namespace, client: LLMClient, guard: BudgetGuard) 
     return status
 
 
-def _tune_record(run_dir: Path, variant: str, model: str, client, guard) -> dict:
+def _tune_record(
+    run_dir: Path, variant: str, model: str, client, guard, topology: Topology = V01
+) -> dict:
     build = functools.partial(llm_method.build_request, variant=variant)
     purpose = f"tune:{variant}:{run_dir.name}"
     try:
-        rec = run_one(run_dir, FULL, model, client, guard, purpose, build)
+        rec = run_one(run_dir, FULL, model, client, guard, purpose, build, topology=topology)
         rec["error"] = None
     except BudgetError:
         raise  # the guard refused: stop the job, nothing was called
@@ -239,7 +243,7 @@ def cmd_tune(args: argparse.Namespace, client: LLMClient, guard: BudgetGuard) ->
             if path.exists():  # never call twice for the same variant and run
                 records.append(json.loads(path.read_text()))
                 continue
-            rec = _tune_record(run_dir, variant, args.model, client, guard)
+            rec = _tune_record(run_dir, variant, args.model, client, guard, args.topo)
             path.write_text(json.dumps(rec, indent=1))
             records.append(rec)
         reports[variant] = variant_report(records, truths, guard.prices, args.model)
@@ -252,7 +256,8 @@ def cmd_tune(args: argparse.Namespace, client: LLMClient, guard: BudgetGuard) ->
         "unverified_dropped": unverified,
         "variants": reports,
         "chosen": chosen,
-        "prompt_sha256": {v: llm_method.prompt_sha256(v) for v in llm_method.VARIANTS},
+        "topology": args.topo.name,
+        "prompt_sha256": {v: llm_method.prompt_sha256(v, args.topo) for v in llm_method.VARIANTS},
     }
     (args.out / "tune.json").write_text(json.dumps(result, indent=1))  # fmt: skip
     return [result]
@@ -269,7 +274,9 @@ def main(argv: list[str] | None = None, client: LLMClient | None = None) -> list
     parser.add_argument("--ledger", type=Path, default=Path("llm_spend/ledger.jsonl"))
     parser.add_argument("--prices", type=Path, default=Path("llm_spend/prices.yaml"))
     parser.add_argument("--env", type=Path, default=Path(".env"))
+    parser.add_argument("--topology", default=V01.name, choices=sorted(TOPOLOGIES))
     args = parser.parse_args(argv)
+    args.topo = TOPOLOGIES[args.topology]
     args.out.mkdir(parents=True, exist_ok=True)
     guard = make_guard(args.cap, args.ledger, args.prices)
     client = client or real_client(args.env)

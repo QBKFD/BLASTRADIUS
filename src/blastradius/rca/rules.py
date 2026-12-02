@@ -148,16 +148,28 @@ def component_rules(fb: dict, fw: dict, p: RuleParams, has_server: bool) -> list
     return fired
 
 
-def diagnose(view: View, incident_time: float, params: RuleParams | None = None) -> Diagnosis:
-    topo = view.topology
-    p = params or default_params(topo)
+def rule_features(view: View, incident_time: float, p: RuleParams) -> dict:
+    """Per component (baseline features, incident features, has server spans).
+    Depends on the windows only (baseline_s, gap_s), not on the thresholds, so the
+    tuning search computes it once per run."""
     ev = Evidence(view)
     b0, b1 = baseline_window(incident_time, p.baseline_s, p.gap_s, view.analysis_start)
-    fired: dict[str, list[tuple]] = {}
-    for c in topo.rule_order:
-        fb = ev.features(c, b0, b1)
-        fw = ev.features(c, incident_time, view.end)
-        fired[c] = component_rules(fb, fw, p, ev.has_server_spans[c])
+    return {
+        c: (ev.features(c, b0, b1), ev.features(c, incident_time, view.end),
+            ev.has_server_spans[c])
+        for c in view.topology.rule_order
+    }  # fmt: skip
+
+
+def diagnose(view: View, incident_time: float, params: RuleParams | None = None) -> Diagnosis:
+    p = params or default_params(view.topology)
+    return diagnose_from_features(rule_features(view, incident_time, p), p, view.topology)
+
+
+def diagnose_from_features(feats: dict, p: RuleParams, topo: Topology) -> Diagnosis:
+    fired: dict[str, list[tuple]] = {
+        c: component_rules(fb, fw, p, has_server) for c, (fb, fw, has_server) in feats.items()
+    }
     # Blame the deepest components that fired: a component is ranked only if none
     # of the components it calls (directly or not) fired. On v0.1 this is "callees
     # first, the gateway only if no callee fired" (D-139).

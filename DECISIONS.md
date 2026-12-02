@@ -2133,3 +2133,33 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   speaks Redis to names ending in `_redis`; a unit test probes every v0.2 Redis
   proxy name against a server that answers only PING.
 - Per the owner's rule (stop on any failure) the server work stopped here.
+
+### D-182 v0.2 dev set and tuning procedures, written before any dev data
+- 2026-12-02, before any v0.2 dev recording; owner (run order, stop conditions,
+  no freeze, no test runs), details proposed.
+- **Gate** (owner): the dev set is recorded only if all hold: headroom passed at
+  some rate; every fault is visible in at least one raw signal (D-178); the G15
+  timeout share (gateway checker calls failing in the fault window) is at least
+  50%; no Coach unit changed state in any run; no qdisc left after any run.
+  Otherwise stop and report.
+- **Dev set**: label dev, seed 30001 (D-176 range), `--plan dev` (D-179: 2 per
+  fault, 3 per control type, 29 runs, written once, resumable), at the load
+  rate the headroom check picks.
+- **Rules and statistical tuning**: D-167 as written (cut 120 s, both views,
+  selection by top-1 component accuracy, then false alarms, then fewest
+  parameters off default, then grid order; leave-one-run-out descriptive), on
+  v0.2 views (`--topology v0.2`). The rules grid is D-167's plus `block_shift`
+  (0.01, 0.02, 0.05) and `queue_rise` (10, 20, 50), applied to the v0.2 rule
+  defaults (2,916 settings); the statistical grid is D-167's (135 settings).
+  Rule features are computed once per run and view (they depend only on the
+  windows); the result is the same as calling the method per setting.
+- **LLM prompt tuning**: D-169 as written (Haiku 5.5, variants V1, V2, V3, each
+  once on every dev run, full view, cut 120 s, effort low, max_tokens 8000;
+  selection by top-1 component accuracy, then false alarms, then mean input
+  tokens, then variant order; app-only uses the chosen variant), on v0.2 views
+  (`--topology v0.2`), standard API through the budget guard with the EUR 10
+  cap. About 87 calls, about EUR 0.11 at 10,000 input tokens.
+- Where: the dev recordings are copied read-only from the server to this Mac
+  (sftp), and both tunings run here (2 workers for D-167: 8 GB of memory).
+- Not done: no freeze (D-042), no test recording, no method change from the dev
+  results without a new entry.
