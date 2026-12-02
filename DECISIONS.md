@@ -1773,3 +1773,38 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   `memory.stat` on one dev control (D-168, about 195 MiB). Test recordings hold
   `docker stats` only, so for the test runs the slab cause is inferred from the
   same pattern, not measured.
+
+## v0.2 owner answers, 2026-12-02
+
+### D-175 Answers to the V02_DESIGN.md open questions
+- Owner, 2026-12-02, after v0.1 test results, before any v0.2 code, recording or
+  method run. V02_DESIGN.md updated to match.
+1. Project LLM cap raised from EUR 3 to **EUR 10** (amends the EUR 3 cap of PLAN.md
+   and D-054). **Option B**: the batch path in the budget guard is built (D-060,
+   D-128), and Opus 5.5 runs on every v0.2 test run, full view, 120 s, sample 1,
+   through the Message Batches API.
+2. False alarms on controls become a **second preregistered comparison**: false
+   alarm rate on the test controls, each method against the rule baseline, exact
+   McNemar on paired control outcomes. Holm runs over both families together
+   (top-1 component and false alarm), alpha 0.05.
+3. G11 (redis network_loss) uses **netem via `nsenter` and `tc`** on the redis
+   container's network namespace only. A **post-run check** lists the qdiscs in
+   that namespace and in the host's root namespace and logs them per run; the run
+   fails if a netem qdisc is left anywhere.
+4. Toxiproxy stale-DNS stall: handled as in v0.1 (D-162, D-164). Revisited only if
+   the v0.2 debug runs show reset failures.
+5. Decoy restart target: the **worker**.
+6. Recording **pauses around the Coach backup window** (03:30 Europe/Berlin): no
+   run starts if it would overlap the pause.
+7. **One fault is injected at the gateway.** Proposed condition (details proposed,
+   for owner review): G15 gateway misconfiguration, the gateway's checker timeout
+   set to 20 ms through its admin config reload; the checker stays healthy, the
+   gateway fails closed on timeouts, so the symptoms point at the checker.
+8. **10 runs per condition** in the test set.
+- Count note (needs owner confirmation): with G15 there are 15 fault conditions and
+  3 control types, so 10 per condition gives 180 test runs (150 fault, 30
+  controls), not the 170 of the open question, which was written for 14
+  conditions. V02_DESIGN.md uses 180; blocks are 18 runs. Budget at 10,000 input
+  and 300 output tokens per call: new spend EUR 7.04, project total EUR 8.92 of
+  EUR 10 (Opus batch on 180 runs EUR 4.55); breaks the cap above about 12,000
+  input tokens per call, which the pre-freeze measurement checks (D-064).
