@@ -40,9 +40,12 @@ class _Handle:
 class ComposeLoadgen:
     """`loadgen run` inside the loadgen container; log in out/loadgen/ (D-105)."""
 
-    def __init__(self, repo: Path, compose: list[str] | None = None) -> None:
+    def __init__(
+        self, repo: Path, compose: list[str] | None = None, prompts: str | None = None
+    ) -> None:
         self.repo = repo
         self.compose = compose or COMPOSE
+        self.prompts = prompts  # path inside the loadgen container; None: loadgen default
 
     def log_name(self, run: PlannedRun) -> str:
         return f"run-{run.run_id}.csv.gz"
@@ -56,6 +59,8 @@ class ComposeLoadgen:
             "--rate", str(rate), "--duration", f"{run.loadgen_duration_s:.3f}",
             "--seed", str(run.load_seed), "--out", f"/out/{self.log_name(run)}",
         ]  # fmt: skip
+        if self.prompts:
+            argv += ["--prompts", self.prompts]
         if spike:
             argv += [
                 "--spike-start", str(spike["start_s"]),

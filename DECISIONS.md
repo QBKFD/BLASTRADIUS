@@ -2226,3 +2226,29 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   almost every request: G15 then passes the bar but becomes a total fault, not a
   partial one. 12 ms would likely land between 50% and 90% but is outside the
   owner's range; a debug run of G15 checks whichever value is chosen.
+
+### D-185 Owner answers to D-184: 20% malicious load mix, G15 at 12 ms
+- 2026-12-02, after results (debug runs and gate, D-184); owner, details
+  proposed where marked. Before any v0.2 dev recording.
+1. **G09 visibility: load mix 20% malicious** for every v0.2 run (400 of 2,000
+   prompts). Written as a new file `data/prompts_v02.jsonl` (same generator and
+   seed, `--malicious 400`); `data/prompts.jsonl` (5%) stays for v0.1, so v0.1
+   recordings and golden outputs are untouched (proposed). The v0.2 runner passes
+   the new file to the load generator; it is in the v0.2 manifest's config
+   hashes. No fault, method or threshold change.
+   - Policy calibration rerun on the new set: normal operation blocks 399 of 400
+     malicious and 0 of 1,600 benign prompts; one malicious prompt (p1165,
+     similarity 0.418) is under the 0.42 floor, which was calibrated on the 5%
+     set (lowest malicious similarity there 0.475). Thresholds unchanged by the
+     owner rule; normal block share 0.1995. With the retriever unreachable or the
+     index empty, 158 of 400 stay blocked (share 0.079): the G09 drop becomes
+     about 0.12, about 10 standard errors at 20 rps (estimate).
+2. **G15 checker timeout 12 ms** (owner widens the D-177 range). Target: 50% to
+   90% of the gateway's checker calls failing in the fault window; the gate's
+   condition 3 is now 0.5 <= share <= 0.9. Fault name
+   `gateway_checker_timeout_12ms`.
+- Next (owner): debug runs of G09, G15 and one plain control at 20 rps, then the
+  gate with those runs replacing the earlier G09 and G15 runs (other conditions
+  as D-182, over every headroom and debug run). Gate passes: dev set and the
+  D-167 and D-169 tuning (LLM through the guard, cap EUR 10). G15 outside 0.5 to
+  0.9: stop and report. No freeze, no test runs.

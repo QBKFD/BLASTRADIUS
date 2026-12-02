@@ -26,6 +26,8 @@ from blastradius.v02 import schedule as S
 
 COMPOSE_FILE = "deploy/v02/compose.yaml"
 COMPOSE = ["docker", "compose", "-p", "blastradius", "-f", COMPOSE_FILE]
+# v0.2 load mix: 20% malicious prompts (D-185); v0.1 keeps data/prompts.jsonl.
+PROMPTS = "data/prompts_v02.jsonl"
 CONFIG_FILES = (
     COMPOSE_FILE,
     "deploy/v02/prometheus.yml",
@@ -36,6 +38,7 @@ CONFIG_FILES = (
     "deploy/v02/checker/policy.yaml",
     "deploy/v02/retriever/index.yaml",
     "deploy/v02/retriever/index_empty.yaml",
+    PROMPTS,
     "deploy/Dockerfile",
     "uv.lock",
 )
@@ -155,7 +158,7 @@ def main() -> None:
             yield RunDeps(
                 ctx=ctx,
                 toxiproxy=tox,
-                loadgen=server.ComposeLoadgen(repo, compose=COMPOSE),
+                loadgen=server.ComposeLoadgen(repo, compose=COMPOSE, prompts=PROMPTS),
                 monitors=V02Monitors,
                 exporter=server.ServerExporter(repo),
                 git_sha=sha,

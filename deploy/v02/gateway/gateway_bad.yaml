@@ -1,3 +1,3 @@
-# Fault G15 (D-175): checker timeout cut to 20 ms; the checker stays healthy.
+# Fault G15 (D-175, D-185): checker timeout cut to 12 ms; the checker stays healthy.
 version: v02-bad-1
-checker_timeout_s: 0.02
+checker_timeout_s: 0.012

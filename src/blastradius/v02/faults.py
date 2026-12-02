@@ -269,8 +269,8 @@ def retriever_empty_index() -> ConfigSwap:
 
 def gateway_bad_timeout() -> ConfigSwap:
     return ConfigSwap(
-        "G15", "gateway_checker_timeout_20ms", "entry/misleading", "gateway", "misconfiguration",
-        {"variant": "bad", "checker_timeout_s": 0.02},
+        "G15", "gateway_checker_timeout_12ms", "entry/misleading", "gateway", "misconfiguration",
+        {"variant": "bad", "checker_timeout_s": 0.012},
     )  # fmt: skip
 
 

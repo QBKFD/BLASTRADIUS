@@ -68,7 +68,7 @@ def write_run(root: Path, name: str, fault: str = "none", seed: int = 1) -> Path
         rt = _span(tid, f"{i:015x}c", 2, t + 0.002, 0.003 + rng.uniform(0, 0.001), {})
         rd = _span(tid, f"{i:015x}d", 3, t + 0.0005, 0.0004,
                    {"db.system": "redis", "net.peer.port": 16379})  # fmt: skip
-        g15 = fault == "g15" and active
+        g15 = fault == "g15" and active and rng.random() < 0.7
         cc = _span(
             tid,
             f"{i:015x}e",
@@ -126,7 +126,7 @@ def write_run(root: Path, name: str, fault: str = "none", seed: int = 1) -> Path
     names = {"none": ("none", "control_plain"), "block_drop": ("G09", "retriever_empty_index"),
              "memory": ("G14", "worker_memory_pressure"), "queue": ("G13", "worker_crash"),
              "invisible": ("G01", "llm_partial_503_5pct"),
-             "g15": ("G15", "gateway_checker_timeout_20ms")}  # fmt: skip
+             "g15": ("G15", "gateway_checker_timeout_12ms")}  # fmt: skip
     fid, fname = names[fault]
     gt = {"run_id": name, "fault_id": "none" if fid == "none" else fid, "fault_name": fname,
           "component": "x", "fault_type": "x"}  # fmt: skip
