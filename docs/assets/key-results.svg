@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 230" width="1200" height="230" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect width="1200" height="230" rx="18" fill="#0e0e10"/>
+
+  <!-- tile 1 -->
+  <rect x="24" y="24" width="370" height="182" rx="14" fill="#18181b" stroke="#2e2e33"/>
+  <text x="48" y="62" font-size="15" font-weight="600" fill="#8f8f98" letter-spacing="1">FAULT LOCALISATION</text>
+  <text x="48" y="128" font-size="58" font-weight="800" fill="#ffffff">78/78</text>
+  <text x="48" y="162" font-size="16" fill="#d4d4d8">test fault runs, every method</text>
+  <text x="48" y="186" font-size="14" fill="#8f8f98">Ceiling on a shallow system: no difference</text>
+
+  <!-- tile 2 -->
+  <rect x="415" y="24" width="370" height="182" rx="14" fill="#18181b" stroke="#ff5a36" stroke-opacity="0.7"/>
+  <text x="439" y="62" font-size="15" font-weight="600" fill="#ffb4a2" letter-spacing="1">FALSE ALARMS ON CONTROLS</text>
+  <text x="439" y="128" font-size="58" font-weight="800" fill="#ffffff">0</text>
+  <text x="482" y="128" font-size="30" font-weight="700" fill="#8f8f98">vs</text>
+  <text x="530" y="128" font-size="58" font-weight="800" fill="#ff5a36">5</text>
+  <text x="575" y="128" font-size="26" font-weight="700" fill="#8f8f98">/ 14</text>
+  <text x="439" y="162" font-size="16" fill="#d4d4d8">statistical vs rule baseline</text>
+  <text x="439" y="186" font-size="14" fill="#8f8f98">Traced to a memory metric artefact</text>
+
+  <!-- tile 3 -->
+  <rect x="806" y="24" width="370" height="182" rx="14" fill="#18181b" stroke="#2e2e33"/>
+  <text x="830" y="62" font-size="15" font-weight="600" fill="#8f8f98" letter-spacing="1">LLM DIAGNOSIS COST</text>
+  <text x="830" y="128" font-size="58" font-weight="800" fill="#ffffff">€0.0006</text>
+  <text x="830" y="162" font-size="16" fill="#d4d4d8">per Claude Haiku diagnosis</text>
+  <text x="830" y="186" font-size="14" fill="#8f8f98">Opus: €0.024, perfect fault typing (48/48)</text>
+</svg>
