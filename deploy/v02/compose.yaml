@@ -1,0 +1,169 @@
+# BLASTRADIUS v0.2 system (V02_DESIGN.md, D-175, D-176). Not run yet: the
+# capacity check on the server comes first. Run from the repo root:
+#   scripts/setup-runtime-v02.sh
+#   docker compose -p blastradius -f deploy/v02/compose.yaml up --build -d
+# Same project name as v0.1, so only one of the two stacks runs at a time.
+# Every published port is bound to 127.0.0.1 (D-004, D-077); host port 8000 is
+# never published (D-157). Restart policy "no" everywhere (D-082). mem_limit
+# on every container, total 3904m, under the 4 GB rule (D-159).
+name: blastradius
+
+x-app: &app
+  image: blastradius-app:v02
+  build:
+    context: ../..
+    dockerfile: deploy/Dockerfile
+  restart: "no"
+  environment: &app-env
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+
+x-health: &http-health
+  interval: 5s
+  timeout: 3s
+  retries: 3
+  start_period: 10s
+
+services:
+  gateway:
+    <<: *app
+    command: ["python", "-m", "blastradius.v02.gateway"]
+    environment:
+      <<: *app-env
+      GATEWAY_CONFIG_PATH: /etc/gateway/gateway.yaml
+    volumes:
+      # Directory mounts, so the injector's atomic rename is visible (as F6).
+      - ../../runtime/v02/gateway:/etc/gateway:ro
+    ports:
+      - "127.0.0.1:19001:19001"
+    mem_limit: 256m
+    cpus: 1.0
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+    depends_on: [toxiproxy, jaeger]
+
+  checker:
+    <<: *app
+    command: ["python", "-m", "blastradius.v02.checker"]
+    environment:
+      <<: *app-env
+      CHECKER_POLICY_PATH: /etc/checker/policy.yaml
+      CHECKER_CPU_ITERATIONS: "${CHECKER_CPU_ITERATIONS:-4000}"  # D-106
+    volumes:
+      - ../../runtime/v02/checker:/etc/checker:ro
+    ports:
+      - "127.0.0.1:19002:19002"
+    mem_limit: 256m
+    cpus: 1.0
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=2)"]
+    depends_on: [toxiproxy, jaeger]
+
+  retriever:
+    <<: *app
+    command: ["python", "-m", "blastradius.v02.retriever"]
+    environment:
+      <<: *app-env
+      RETRIEVER_INDEX_PATH: /etc/retriever/index.yaml
+      # Calibrated on the server before dev (V02_DESIGN.md: a 100% cache-miss
+      # rate uses about 60 to 80% of the CPU cap at the load rate).
+      RETRIEVER_EMBED_ITERATIONS: "${RETRIEVER_EMBED_ITERATIONS:-4000}"
+    volumes:
+      - ../../runtime/v02/retriever:/etc/retriever:ro
+    ports:
+      - "127.0.0.1:19004:19004"
+    mem_limit: 256m
+    cpus: 1.0
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/healthz', timeout=2)"]
+    depends_on: [toxiproxy, jaeger]
+
+  mock_llm:
+    <<: *app
+    command: ["python", "-m", "blastradius.mock_llm"]
+    environment:
+      <<: *app-env
+      MOCK_LLM_LATENCY_SEED: "0"
+    ports:
+      - "127.0.0.1:19003:19003"
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/healthz', timeout=2)"]
+    depends_on: [jaeger]
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "blastradius.v02.worker"]
+    environment:
+      <<: *app-env
+    stop_grace_period: 15s  # decoy C2: graceful restart (D-175)
+    ports:
+      - "127.0.0.1:19005:19005"
+    mem_limit: 192m
+    cpus: 0.5
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/healthz', timeout=2)"]
+    depends_on: [toxiproxy, jaeger]
+
+  loadgen:
+    <<: *app
+    command: ["python", "-m", "blastradius.loadgen", "idle"]
+    volumes:
+      - ../../out/loadgen:/out
+    mem_limit: 256m
+    cpus: 0.5
+    depends_on: [toxiproxy]
+
+  redis:
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: "no"
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.13.0@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa
+    command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
+    volumes:
+      - ./toxiproxy.json:/config/toxiproxy.json:ro
+    ports:
+      - "127.0.0.1:8474:8474"
+      - "127.0.0.1:18080:18080"
+    restart: "no"
+    mem_limit: 256m  # D-119
+    cpus: 0.5
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    command: ["--config=/etc/jaeger/config.yaml"]
+    volumes:
+      - ./jaeger.yaml:/etc/jaeger/config.yaml:ro
+    ports:
+      - "127.0.0.1:16686:16686"
+    restart: "no"
+    mem_limit: 1536m  # D-119
+    cpus: 1.0
+
+  prometheus:
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+      - --storage.tsdb.retention.size=1GB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: "no"
+    mem_limit: 512m
+    cpus: 0.5

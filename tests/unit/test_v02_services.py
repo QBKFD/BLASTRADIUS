@@ -410,3 +410,36 @@ async def test_ballast_grows_to_fraction_and_releases() -> None:
     assert ballast.reached and sum(pauses) == pytest.approx(30.0, rel=0.2)
     ballast.release()
     assert ballast.held_bytes == 0 and ballast.describe()["mode"] == "none"
+
+
+async def test_worker_continues_the_request_trace(tmp_path, span_capture) -> None:
+    """The gateway's audit event carries traceparent; the worker's consume span
+    is a child of the gateway's producer span, in the same trace."""
+    from opentelemetry.trace import SpanKind
+
+    from blastradius.common.metrics import ServiceMetrics
+
+    cap = span_capture("gateway")
+    cfg = tmp_path / "gateway.yaml"
+    cfg.write_bytes((DEPLOY / "gateway" / "gateway.yaml").read_bytes())
+    up = Upstreams()
+    redis = fakeredis.FakeAsyncRedis()
+    http = httpx.AsyncClient(transport=httpx.MockTransport(up.handler))
+    settings = gw.GatewaySettings(config_path=str(cfg), checker_url="http://c", llm_url="http://l")
+    app, _, _ = gw.create_apps(settings, deps=gw.GatewayDeps(redis, http), provider=cap.provider)
+    assert (await chat(app)).status_code == 200
+
+    wup = WorkerUpstreams()
+    w = wk.Worker(
+        wk.WorkerSettings(llm_url="http://l", retriever_url="http://r"), redis,
+        httpx.AsyncClient(transport=httpx.MockTransport(wup.handler)),
+        wk.WorkerMetrics(ServiceMetrics("worker")), cap.provider.get_tracer("w"),
+    )  # fmt: skip
+    await w.ensure_group()
+    w.last_pending_read = 1e18  # read new messages
+    assert await w.read_once() == 1
+    spans = {s.name: s for s in cap.spans()}
+    producer, consumer = spans["audit publish"], spans["audit process"]
+    assert producer.kind == SpanKind.PRODUCER and consumer.kind == SpanKind.CONSUMER
+    assert consumer.context.trace_id == producer.context.trace_id
+    assert consumer.parent.span_id == producer.context.span_id

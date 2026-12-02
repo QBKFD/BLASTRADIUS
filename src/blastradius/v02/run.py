@@ -30,7 +30,7 @@ CONFIG_FILES = (
     COMPOSE_FILE,
     "deploy/v02/prometheus.yml",
     "deploy/v02/toxiproxy.json",
-    "deploy/jaeger.yaml",
+    "deploy/v02/jaeger.yaml",
     "deploy/v02/gateway/gateway.yaml",
     "deploy/v02/gateway/gateway_bad.yaml",
     "deploy/v02/checker/policy.yaml",
