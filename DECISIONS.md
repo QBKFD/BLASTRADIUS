@@ -2184,3 +2184,45 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
 - **Load rate 20 rps** for every v0.2 run; G04 rate limit 11.4 rps by the
   estimate (0.3 x 1.9 x 20; G04 is a headroom-only condition). Run length about
   8.3 minutes.
+
+### D-184 Debug runs and gate: stopped before dev (G09 not visible, G15 share 0.28)
+- 2026-12-02, after results (13 v0.2 debug runs, seed 9401, 20 rps, 17:45 to
+  19:25 UTC). Record only; no change made. Proposals below need the owner.
+- Debug runs: 13 of 13 ok and injection verified; post-run qdisc check clean
+  and every container healthy after each run. Expected restarts only: redis
+  (G10), the worker (C2 decoy), and the worker in G14 (the 95% ballast ended in
+  an OOM kill, which D-176 anticipated; the revert started it again).
+- Gate (`blastradius.v02.gate`, D-182): **fails**, so the dev set was not
+  recorded and no tuning ran.
+  - 1 headroom passed (20 rps, D-183): yes.
+  - 2 every fault visible: **no**. G09 (retriever empty index) moved no signal.
+    Checker block share 0.0453 -> 0.0285 (limit 0.0212), checker verdict counter
+    0.0443 -> 0.0276 (limit 0.0185), gateway blocked share and client 403 share
+    0.045 -> 0.029 (limit 0.0215); about 200 checker calls per 10 s bin. The
+    plain control moved the same shares by +0.010. Every other fault moved at
+    least two signal kinds (errors, latency, block rate, CPU, anon memory,
+    queue depth, presence, client).
+  - 3 G15 share at least 50%: **no**. 0.279 of the gateway's checker calls failed
+    in the fault window (675 of 2,383); gateway blocked share 0.054 -> 0.312.
+    In the baseline 0.462 of checker calls take longer than 20 ms in total;
+    fewer fail because the httpx timeout applies per phase (connect, read), not
+    to the whole call. Longer than 12 ms: 0.914; longer than 10 ms and 8 ms:
+    1.000.
+  - 4 Coach units unchanged in every headroom and debug run: yes.
+  - 5 no qdisc left after any run: yes.
+- **Proposal for G09** (owner rule D-179 item 4: raise the malicious share of the
+  load mix for all runs, before dev; the fault is not changed): about 20%
+  malicious prompts instead of 5%. Reasoning: the empty index removes the
+  similarity term, which blocks the 53% of malicious prompts whose keyword
+  weighs 0.5 (D-176), so the drop is 0.53 x the malicious share, while the bin
+  noise grows with the square root of the share; the observed margin was 2.4
+  standard errors at 5%, so about 4 times the share gives about 5. Cost: the
+  prompt set is regenerated (`loadgen/prompts.py`, 400 of 2,000 malicious), the
+  normal block share becomes about 20%, the policy calibration test is rerun;
+  no fault, method or threshold changes.
+- **Proposal for G15** (owner rule D-177 item 1: under 50% leads to 8 to 10 ms
+  before the freeze): 10 ms. Every baseline checker call takes longer than
+  10 ms, so close to all calls are expected to fail and the gateway to block
+  almost every request: G15 then passes the bar but becomes a total fault, not a
+  partial one. 12 ms would likely land between 50% and 90% but is outside the
+  owner's range; a debug run of G15 checks whichever value is chosen.

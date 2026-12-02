@@ -14,6 +14,7 @@ Contents:
 - `MORNING_REPORT.md`: Morning report: night plan 2, 2026-11-30 to 12-01
 - `MORNING_REPORT-llm.md`: Morning report: branch llm-method, night run 2026-11-30 to 2026-12-01
 - `TEST_COMPLETE.md`: Test set recording: stopped at the deadline, 92 of 140 runs
+- `MORNING_REPORT-v02.md`: v0.2 capacity, headroom and debug runs, 2026-12-02 (stopped at the dev gate)
 
 
 ## STAGE1.md: Stage 1 plan: toy system and observability
@@ -833,3 +834,83 @@ deadline (2026-12-02T06:00Z) after 92 runs, as expected when it started at
   schedule index 93 with the same seed) or a decision to score the 92 as the
   test set.
 - The server lock is free; the batch process has exited.
+
+
+## MORNING_REPORT-v02.md: v0.2 capacity, headroom and debug runs, 2026-12-02
+
+Branch v02. Server work approved by the owner (D-179), under the lock, stopping
+on any failure. Nothing of the Coach backend was stopped, restarted or changed;
+its units were read before and after every run. No LLM call was made; nothing
+frozen; no dev or test run recorded.
+
+### Result
+
+Stopped at the dev gate (D-182, D-184): two of five conditions fail.
+
+| Condition | Result |
+|---|---|
+| 1 headroom passed | yes, 20 rps (D-183) |
+| 2 every fault visible in a raw signal | **no**: G09 (retriever empty index) |
+| 3 G15 checker-call failure share at least 50% | **no**: 0.279 |
+| 4 Coach units unchanged in every run | yes |
+| 5 no qdisc left after any run | yes |
+
+### Timeline (UTC)
+
+- 14:0x to 14:2x: capacity survey (read only, 10 minutes): 4 CPUs, MemAvailable
+  at least 6.27 of 7.76 GiB, CPU steal mean 0.04%. Coach units found:
+  coach-backend.service (active), coach-backend-backup.timer (active, waiting),
+  coach-backend-backup.service (inactive one-shot). Rule 6 fixed to compare
+  units before and after a run (D-180).
+- 14:3x: v0.1 stack stopped with `docker compose down`; server on v02; image
+  built; v0.2 stack up and healthy; smoke request, worker, retriever and tc
+  sidecar checked.
+- 14:46 to 16:07: first headroom batch stopped before its first run: the proxy
+  check sent HTTP to the v0.2 Redis proxies (harness bug, no load, no fault;
+  D-181). Fixed and tested; owner approved resuming.
+- 16:39 to 17:12: headroom at 30 rps: C3 (x1.5 spike) failed rule 3, load
+  generator lag p99 101 ms. 17:12 to 17:44: headroom at 20 rps: all four runs
+  pass all six rules. Load rate 20 rps (D-183).
+- 17:45 to 19:25: 13 debug runs (one per scheduled condition): all ok and
+  verified, qdisc clean, containers healthy; expected restarts only (G10 redis,
+  C2 worker, G14 worker OOM-killed by the 95% ballast and started again).
+- 19:3x: gate run; fails on conditions 2 and 3.
+
+### Visibility (D-178)
+
+Signal kinds that moved, per fault: G01 and G03 errors, latency, presence,
+queue depth, client; G06 block rate, CPU, errors, latency, presence, client;
+G07 anon memory, CPU, latency; G10 anon memory, CPU, latency, presence, queue
+depth; G11 CPU, errors, latency, presence, queue depth; G12 and G15 block rate,
+errors, latency, presence, client; G14 anon memory, block rate, presence; **G09
+none**. Controls: plain none; restart decoy presence; load spike CPU, latency,
+presence.
+
+### Needs the owner
+
+1. **G09 not visible.** Block share 0.045 -> 0.029, under the 3-standard-error
+   limit (0.021) at about 200 checker calls per 10 s bin. Proposal (your rule):
+   raise the malicious share of the load mix to about 20% for all runs, before
+   dev (reasoning and cost in D-184). The fault is unchanged.
+2. **G15 share 0.28.** Proposal (your rule, 8 to 10 ms): 10 ms. Every baseline
+   checker call takes longer than 10 ms, so close to 100% are expected to fail:
+   G15 passes the bar but becomes total. The gateway's timeout is per phase, not
+   per call, which is why 20 ms gave 0.28 while 46% of calls take longer than
+   20 ms in total. 12 ms would likely give 50% to 90% but is outside your range.
+3. After either change: one G09 and one G15 debug run, the gate again, then the
+   dev set and tuning as planned.
+
+### Also done today
+
+- Methods made v0.2-aware with v0.1 unchanged: golden test on synthetic
+  recordings, and on the 92 real v0.1 test recordings 2,208 free diagnoses and
+  736 LLM request hashes identical before and after (D-179).
+- Gate, visibility, capacity and tuning scripts ready for v0.2 (`--topology
+  v0.2`, D-182).
+- README front page (main) and this archive file (main and v02).
+
+### Server state now
+
+Branch v02, v0.2 stack up and idle (10 containers), no runner process, lock
+free, no netem anywhere. Recordings: `recordings/v02/headroom-30`,
+`headroom-20`, `debug` (debug label; no dev or test data exists).
