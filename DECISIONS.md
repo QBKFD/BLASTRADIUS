@@ -2098,3 +2098,18 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   (d) debug runs, then the visibility check and the G15 timeout share. Nothing
   of the Coach backend is stopped, restarted or changed. Stop and report before
   dev runs.
+
+### D-180 Capacity survey result; rule 6 reads Coach units as before/after
+- 2026-12-02, after results (host survey only; no v0.2 container ran yet).
+- Survey (`blastradius.v02.capacity survey --sample-s 600`, read only, under
+  the lock, v0.1 stack up and idle): 4 CPUs; MemTotal 7.76 GiB, MemAvailable
+  6.30 GiB, minimum over 10 minutes 6.27 GiB; no swap; CPU steal mean 0.04%,
+  max 0.13%; CPU pressure some avg300 2.88, memory and io pressure 0.
+- Coach units matching `coach-backend*`: `coach-backend.service` (active,
+  running, 52 MiB), `coach-backend-backup.timer` (active, waiting; next run
+  03:39 CET, inside the D-175 pause) and `coach-backend-backup.service`
+  (inactive: a one-shot the timer starts).
+- Fix (proposed, before any headroom run): rule 6 as first written required
+  every unit to be active, which the idle one-shot backup service never is. It
+  now requires: units read, at least one active, none failed, and every unit
+  active before the run still active after it (`coach_unchanged`).

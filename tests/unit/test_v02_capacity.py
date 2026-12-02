@@ -71,6 +71,17 @@ def test_coach_snapshot_is_read_only_and_checked() -> None:
     assert verbs <= {"list-units", "show"}  # never start, stop, restart or edit
     run2, _ = fake_systemctl({"coach-backend.service": "failed"})
     assert not cap.coach_active(cap.coach_snapshot(run2))
+    # the real layout (survey 2026-12-02): the backup service is a one-shot that
+    # is inactive between timer runs; that is the normal state
+    real = {"coach-backend.service": "active", "coach-backend-backup.timer": "active",
+            "coach-backend-backup.service": "inactive"}  # fmt: skip
+    before = cap.coach_snapshot(fake_systemctl(real)[0])
+    assert cap.coach_active(before)
+    assert cap.coach_unchanged(before, before)
+    stopped = cap.coach_snapshot(fake_systemctl({**real, "coach-backend.service": "inactive"})[0])
+    assert not cap.coach_unchanged(before, stopped)
+    only_idle = cap.coach_snapshot(fake_systemctl({"coach-backend-backup.service": "inactive"})[0])
+    assert not cap.coach_active(only_idle)
     run3, _ = fake_systemctl({})
     assert not cap.coach_active(cap.coach_snapshot(run3))  # no units found
 

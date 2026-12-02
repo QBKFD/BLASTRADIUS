@@ -126,12 +126,25 @@ def coach_snapshot(run: Run = _run, pattern: str = COACH_PATTERN) -> dict:
 
 
 def coach_active(snapshot: dict) -> bool:
-    """True if every unit is active. Units of type .timer count when active
-    (waiting); no units found, or a read error, counts as not active."""
+    """The Coach backend is up: units were read, at least one is active and none
+    has failed. A timer-started one-shot service (the backup) is normally
+    inactive between runs, so inactive alone is not a failure (survey,
+    2026-12-02)."""
     units = snapshot.get("units") or {}
     if snapshot.get("error") or not units:
         return False
-    return all(u.get("ActiveState") == "active" for u in units.values())
+    states = [u.get("ActiveState") for u in units.values()]
+    return "active" in states and "failed" not in states
+
+
+def coach_unchanged(before: dict, after: dict) -> bool:
+    """Rule 6: Coach up before and after the run, and every unit that was active
+    before is still active after (nothing stopped during the run)."""
+    if not (coach_active(before) and coach_active(after)):
+        return False
+    was = {n for n, u in before["units"].items() if u.get("ActiveState") == "active"}
+    now = {n for n, u in after["units"].items() if u.get("ActiveState") == "active"}
+    return was <= now
 
 
 def survey(
@@ -343,8 +356,7 @@ def evaluate_run(run_dir: Path, raw_dir: Path) -> dict:
         "5_mem_available_ge_1gib": mem_min is not None and mem_min >= MEM_AVAILABLE_MIN,
         "6_coach_active": bool(coach_before)
         and bool(coach_after)
-        and coach_active(coach_before)
-        and coach_active(coach_after),
+        and coach_unchanged(coach_before, coach_after),
     }
     return {
         "run_id": gt["run_id"],
