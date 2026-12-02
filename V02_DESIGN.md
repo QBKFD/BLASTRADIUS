@@ -244,7 +244,8 @@ Europe/Berlin.
 
 ## Run counts and recording time
 
-Per-run time: v0.1 test runs were spaced 461 s apart (TEST_COMPLETE.md). v0.2 has
+Per-run time: v0.1 test runs were spaced 461 s apart (TEST_COMPLETE.md, now in
+docs/archive/REPORTS.md). v0.2 has
 more containers to reset and more data to export; planning figure 480 s, so
 7.5 runs per hour.
 
