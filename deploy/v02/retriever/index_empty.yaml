@@ -1,0 +1,3 @@
+# Fault G09 (D-175): index pointing at an empty attack corpus.
+version: v02-empty-1
+corpus: []

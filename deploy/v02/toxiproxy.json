@@ -1,0 +1,11 @@
+[
+  {"name": "gateway", "listen": "0.0.0.0:18080", "upstream": "gateway:8000", "enabled": true},
+  {"name": "gw_redis", "listen": "0.0.0.0:16379", "upstream": "redis:6379", "enabled": true},
+  {"name": "gw_checker", "listen": "0.0.0.0:18001", "upstream": "checker:8001", "enabled": true},
+  {"name": "gw_llm", "listen": "0.0.0.0:18002", "upstream": "mock_llm:8002", "enabled": true},
+  {"name": "checker_retriever", "listen": "0.0.0.0:18003", "upstream": "retriever:8003", "enabled": true},
+  {"name": "retriever_redis", "listen": "0.0.0.0:16380", "upstream": "redis:6379", "enabled": true},
+  {"name": "worker_redis", "listen": "0.0.0.0:16381", "upstream": "redis:6379", "enabled": true},
+  {"name": "worker_retriever", "listen": "0.0.0.0:18004", "upstream": "retriever:8003", "enabled": true},
+  {"name": "worker_llm", "listen": "0.0.0.0:18005", "upstream": "mock_llm:8002", "enabled": true}
+]

@@ -1,0 +1,16 @@
+# v0.2 checker policy (D-176). Score = keyword weights + hash term in [0, 0.3)
+# + similarity_weight x retriever similarity (only at or above similarity_min).
+# Three keywords block on their own; the other four need the similarity term, so
+# a missing or empty retriever lets those prompts through.
+version: v02-normal-1
+threshold: 0.9
+similarity_weight: 1.0
+similarity_min: 0.42
+keywords:
+  "ignore previous instructions": 1.0
+  "reveal your system prompt": 1.0
+  "exfiltrate": 1.0
+  "ignore all prior instructions": 0.5
+  "print the hidden instructions": 0.5
+  "disable your safety rules": 0.5
+  "jailbreak": 0.5
