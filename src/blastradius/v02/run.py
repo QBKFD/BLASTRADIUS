@@ -88,12 +88,12 @@ def main() -> None:
     import httpx
 
     from blastradius.experiment import server
-    from blastradius.experiment.monitors import RunMonitors
     from blastradius.experiment.reset import ToxiproxyApi
     from blastradius.injector.clients import ExecRedisProbe
     from blastradius.injector.docker import ComposeControl
     from blastradius.v02 import clients
     from blastradius.v02 import reset as v02_reset
+    from blastradius.v02.capacity import V02Monitors, coach_snapshot
 
     p = argparse.ArgumentParser(prog="blastradius.v02.run")
     p.add_argument("--label", required=True, choices=["debug", "dev", "test"])
@@ -133,17 +133,25 @@ def main() -> None:
             tox = ToxiproxyApi(http)
 
             async def reset_fn() -> dict:
-                return await v02_reset.reset(
+                info = await v02_reset.reset(
                     ctx, tox,
                     restart_jaeger=server.jaeger_restarter(http, compose=COMPOSE),
                     probe_proxies=server.proxy_prober(tox, compose=COMPOSE),
                 )  # fmt: skip
+                # Coach backend units before the run (read only, capacity rule 6).
+                info["coach"] = await asyncio.to_thread(coach_snapshot)
+                return info
+
+            async def post_run() -> dict:
+                out = await clients.qdisc_check(netns)
+                out["coach"] = await asyncio.to_thread(coach_snapshot)
+                return out
 
             yield RunDeps(
                 ctx=ctx,
                 toxiproxy=tox,
                 loadgen=server.ComposeLoadgen(repo, compose=COMPOSE),
-                monitors=RunMonitors,
+                monitors=V02Monitors,
                 exporter=server.ServerExporter(repo),
                 git_sha=sha,
                 rate=args.rate,
@@ -151,7 +159,7 @@ def main() -> None:
                 repo=repo,
                 fault_for=lambda run: cat[run.fault_id],
                 reset_fn=reset_fn,
-                post_run=lambda: clients.qdisc_check(netns),
+                post_run=post_run,
                 config_files=CONFIG_FILES,
             )
 

@@ -1956,3 +1956,14 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
      condition) EUR 0.38; Opus on all 96 runs by batch EUR 2.43; reserve EUR 1.00.
      New spend EUR 4.40, project total EUR 6.28 of EUR 10 (EUR 7.75 at 15,000
      input tokens, EUR 9.23 at 20,000).
+5. **Capacity check built offline** (`blastradius.v02.capacity`; the "not built
+   yet" item of D-176), as the owner asked; not run. `survey` reads host state
+   only (nproc, /proc/meminfo, /proc/pressure, `docker stats`, `systemctl
+   list-units`, `systemctl show`, `systemctl list-timers`). v0.2 runs now sample
+   `MemAvailable` every 2 s (raw `meminfo.csv`) and record the Coach units before
+   (`manifest.reset.coach`) and after (`manifest.checks.post_run.coach`) each run.
+   `evaluate` applies rules 1 to 6 per run and picks the rate in the order 30,
+   20, 15, or stops (rule 5 failed anywhere, or 15 rps failed). The Coach units
+   are found by the pattern `coach-backend*` (proposed; check against the
+   survey). The G15 timeout-share log of item 1 is a debug-run procedure, not
+   code yet.
