@@ -10,3 +10,8 @@ or the coach-backend services. Host port 8000 belongs to the Coach backend.
 
 BLASTRADIUS never binds host port 8000: the gateway's port 8000 is inside its
 container and is not published. Published ports are all on 127.0.0.1 (D-077).
+
+## Commits (owner rule, 2026-12-02)
+
+Never add `Co-Authored-By: Claude` or `Claude-Session` trailers to commit
+messages in this repository, on any branch.

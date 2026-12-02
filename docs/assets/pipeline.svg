@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 200" width="1200" height="200" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5f5f68"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="200" rx="18" fill="#0e0e10"/>
+  <g font-size="13" fill="#8f8f98" font-weight="600" letter-spacing="1">
+    <text x="104" y="40" text-anchor="middle">1 · INJECT</text>
+    <text x="342" y="40" text-anchor="middle">2 · RECORD</text>
+    <text x="580" y="40" text-anchor="middle">3 · HIDE TRUTH</text>
+    <text x="818" y="40" text-anchor="middle">4 · DIAGNOSE</text>
+    <text x="1076" y="40" text-anchor="middle">5 · SCORE</text>
+  </g>
+  <g stroke-width="1.5">
+    <rect x="24" y="56" width="160" height="110" rx="12" fill="#2a1420" stroke="#ff5a36"/>
+    <rect x="262" y="56" width="160" height="110" rx="12" fill="#18181b" stroke="#2e2e33"/>
+    <rect x="500" y="56" width="160" height="110" rx="12" fill="#18181b" stroke="#2e2e33"/>
+    <rect x="738" y="56" width="180" height="110" rx="12" fill="#18181b" stroke="#2e2e33"/>
+    <rect x="996" y="56" width="160" height="110" rx="12" fill="#12291f" stroke="#3ccf91"/>
+  </g>
+  <g stroke="#5f5f68" stroke-width="2" marker-end="url(#a)">
+    <line x1="186" y1="111" x2="258" y2="111"/>
+    <line x1="424" y1="111" x2="496" y2="111"/>
+    <line x1="662" y1="111" x2="734" y2="111"/>
+    <line x1="920" y1="111" x2="992" y2="111"/>
+  </g>
+  <g font-size="15" fill="#ececee" text-anchor="middle">
+    <text x="104" y="96">Seeded fault</text>
+    <text x="104" y="118">into live stack</text>
+    <text x="104" y="146" font-size="12" fill="#ffb4a2">ground truth logged</text>
+
+    <text x="342" y="96">Traces, metrics,</text>
+    <text x="342" y="118">container state</text>
+    <text x="342" y="146" font-size="12" fill="#8f8f98">Jaeger · Prometheus</text>
+
+    <text x="580" y="96">Methods see the</text>
+    <text x="580" y="118">recording only</text>
+    <text x="580" y="146" font-size="12" fill="#8f8f98">leakage guard tested</text>
+
+    <text x="828" y="92">Rules</text>
+    <text x="828" y="114">Statistical (z-scores)</text>
+    <text x="828" y="136">Claude Haiku / Opus</text>
+    <text x="828" y="156" font-size="12" fill="#8f8f98">frozen before test</text>
+
+    <text x="1076" y="96">Component +</text>
+    <text x="1076" y="118">fault type</text>
+    <text x="1076" y="146" font-size="12" fill="#7fe3b8">McNemar · Holm · CIs</text>
+  </g>
+</svg>

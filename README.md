@@ -1,16 +1,52 @@
-# BLASTRADIUS
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="BLASTRADIUS: can an LLM find the root cause of an outage?" width="100%">
+</p>
 
-A benchmark for root cause analysis (RCA) on a small AI microservice system. Known
-faults are injected into a running stack, the injector logs the ground truth, and
-RCA methods (a rule baseline, a statistical method, two LLMs and a random baseline)
-are scored on the same recordings of traces and metrics.
+<p align="center">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white">
+  <img alt="Docker Compose" src="https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white">
+  <img alt="OpenTelemetry" src="https://img.shields.io/badge/OpenTelemetry-traces-425CC7?logo=opentelemetry&logoColor=white">
+  <img alt="Jaeger" src="https://img.shields.io/badge/Jaeger-2.23-66CFE3">
+  <img alt="Prometheus" src="https://img.shields.io/badge/Prometheus-metrics-E6522C?logo=prometheus&logoColor=white">
+  <img alt="Claude" src="https://img.shields.io/badge/LLM-Claude%20Haiku%20%7C%20Opus-D97757">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white">
+  <img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-green">
+</p>
+
+**BLASTRADIUS** is a benchmark for root cause analysis (RCA) on a small AI
+microservice system. Known faults are injected into a running stack, the injector
+logs the ground truth, and RCA methods (a rule baseline, a statistical method, two
+Claude LLMs and a random baseline) are scored on the same recordings of traces and
+metrics. The evaluation is preregistered: methods were tuned on a dev set and
+frozen before a single test run was scored.
+
+<p align="center">
+  <img src="docs/assets/key-results.svg" alt="Key results: every method localised 78 of 78 test faults; false alarms 0 of 14 for the statistical method vs 5 of 14 for rules; EUR 0.0006 per Claude Haiku diagnosis" width="100%">
+</p>
+
+## TL;DR
+
+- **Every method found the faulty component in 78 of 78 test fault runs.** On a
+  shallow system with loud faults, a simple z-score detector matches Claude.
+- **The methods split on false alarms.** On 14 no-fault control runs the rule
+  baseline raised 5 alarms, the statistical method 0. All 5 were traced to how
+  `docker stats` reports memory.
+- **LLMs are cheap but not better here.** Claude Haiku costs about EUR 0.0006 per
+  diagnosis and gets the fault type right in 71 of 78 runs. Claude Opus types all
+  48 of its subset correctly, at about EUR 0.024 per call.
+- **Next: v0.2** puts distance between cause and symptoms (deeper call chains, a
+  shared dependency, retries, graded and intermittent faults, decoy controls) to
+  break the ceiling. Design: [V02_DESIGN.md](V02_DESIGN.md).
+
+## How it works
+
+<p align="center">
+  <img src="docs/assets/pipeline.svg" alt="Pipeline: inject a seeded fault, record traces and metrics, hide the ground truth, diagnose with each method, score against the injector log" width="100%">
+</p>
 
 **Scope:** the benchmark measures fault localisation, not detection. Every method is
 told when the incident started and must say which component caused it and with
 which fault type.
-
-**Status:** v0.1. Test set recorded and scored. The design for v0.2 is in
-[V02_DESIGN.md](V02_DESIGN.md).
 
 - [PLAN.md](PLAN.md): stages, protocol, planned metrics, LLM budget
 - [FAULTS.md](FAULTS.md): fault catalog, ground truth format, expected symptoms
@@ -44,17 +80,9 @@ that is the v0.2 design.
 
 ## The system under test
 
-```
-                    +--tp--> redis
-                    |
-loadgen --tp--> gateway --tp--> checker
-                    |
-                    +--tp--> mock_llm
-
-tp = Toxiproxy proxy (one per edge)
-gateway, checker, mock_llm --OTLP--> Jaeger
-Prometheus scrapes gateway, checker, mock_llm
-```
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="System under test: loadgen, gateway, redis, checker and mock_llm, with Toxiproxy on every edge and Jaeger, Prometheus and docker stats observing" width="100%">
+</p>
 
 Per request the gateway increments a Redis rate-limit counter, asks the checker
 (a fake prompt classifier) for a verdict and, if allowed, calls mock_llm (a subset

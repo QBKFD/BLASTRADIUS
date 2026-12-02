@@ -1,5 +1,9 @@
 # Faults
 
+Report files named in this document (STAGE1.md, DAY_REPORT.md, MORNING_REPORT*.md,
+TEST_COMPLETE.md) are sections of [docs/archive/REPORTS.md](docs/archive/REPORTS.md)
+since 2026-12-02.
+
 Initial fault catalog for the toy system (stage 1 topology, see PLAN.md). Expected
 symptoms are hypotheses written before any run. They are checked on dev runs in
 stage 2; any difference is written here and marked "revised after dev runs".

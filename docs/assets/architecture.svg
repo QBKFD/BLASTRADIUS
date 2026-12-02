@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#71717a"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="420" rx="18" fill="#0e0e10"/>
+  <text x="40" y="48" font-size="20" font-weight="700" fill="#ffffff">System under test (v0.1)</text>
+  <text x="40" y="74" font-size="14" fill="#8f8f98">Every edge runs through a Toxiproxy proxy · 30 requests/s open-loop Poisson load</text>
+
+  <!-- edges -->
+  <g stroke="#71717a" stroke-width="2" marker-end="url(#a)" fill="none">
+    <line x1="210" y1="230" x2="358" y2="230"/>
+    <path d="M520 214 C 600 160, 640 140, 718 140"/>
+    <line x1="520" y1="230" x2="718" y2="230"/>
+    <path d="M520 246 C 600 300, 640 320, 718 320"/>
+  </g>
+  <!-- toxiproxy markers -->
+  <g fill="#0e0e10" stroke="#c99a2e" stroke-width="2">
+    <rect x="272" y="220" width="22" height="20" rx="4"/>
+    <rect x="620" y="144" width="22" height="20" rx="4" transform="rotate(-12 631 154)"/>
+    <rect x="608" y="220" width="22" height="20" rx="4"/>
+    <rect x="620" y="296" width="22" height="20" rx="4" transform="rotate(12 631 306)"/>
+  </g>
+  <g font-size="10" font-weight="700" fill="#e7c06a" text-anchor="middle">
+    <text x="283" y="234">tp</text><text x="619" y="234">tp</text>
+  </g>
+
+  <!-- nodes -->
+  <g stroke-width="2">
+    <rect x="60" y="196" width="150" height="68" rx="12" fill="#18181b" stroke="#2e2e33"/>
+    <rect x="360" y="190" width="160" height="80" rx="12" fill="#18181b" stroke="#a1a1aa"/>
+    <rect x="720" y="104" width="190" height="72" rx="12" fill="#18181b" stroke="#2e2e33"/>
+    <rect x="720" y="194" width="190" height="72" rx="12" fill="#18181b" stroke="#2e2e33"/>
+    <rect x="720" y="284" width="190" height="72" rx="12" fill="#18181b" stroke="#2e2e33"/>
+  </g>
+  <g text-anchor="middle" fill="#ffffff" font-size="17" font-weight="700">
+    <text x="135" y="236">loadgen</text>
+    <text x="440" y="226">gateway</text>
+    <text x="815" y="136">redis</text>
+    <text x="815" y="226">checker</text>
+    <text x="815" y="316">mock_llm</text>
+  </g>
+  <g text-anchor="middle" fill="#8f8f98" font-size="12">
+    <text x="440" y="248">FastAPI orchestrator</text>
+    <text x="815" y="156">rate-limit counter</text>
+    <text x="815" y="246">guardrail classifier, fails closed</text>
+    <text x="815" y="336">Anthropic Messages API mock</text>
+  </g>
+
+  <!-- fault badges -->
+  <g font-size="12" font-weight="700" text-anchor="middle">
+    <rect x="924" y="124" width="40" height="24" rx="12" fill="#ff5a36" fill-opacity="0.18" stroke="#ff5a36"/>
+    <text x="944" y="141" fill="#ffb4a2">F2</text>
+    <rect x="924" y="214" width="110" height="24" rx="12" fill="#ff5a36" fill-opacity="0.18" stroke="#ff5a36"/>
+    <text x="979" y="231" fill="#ffb4a2">F4 · F5 · F6</text>
+    <rect x="924" y="304" width="76" height="24" rx="12" fill="#ff5a36" fill-opacity="0.18" stroke="#ff5a36"/>
+    <text x="962" y="321" fill="#ffb4a2">F1 · F3</text>
+  </g>
+
+  <!-- observability -->
+  <rect x="1050" y="104" width="120" height="252" rx="12" fill="#12291f" stroke="#3ccf91" stroke-width="2"/>
+  <g text-anchor="middle">
+    <text x="1110" y="140" font-size="13" font-weight="700" fill="#7fe3b8">OBSERVE</text>
+    <text x="1110" y="190" font-size="15" font-weight="700" fill="#ffffff">Jaeger</text>
+    <text x="1110" y="208" font-size="11" fill="#8f8f98">OTel traces</text>
+    <text x="1110" y="256" font-size="15" font-weight="700" fill="#ffffff">Prometheus</text>
+    <text x="1110" y="274" font-size="11" fill="#8f8f98">service metrics</text>
+    <text x="1110" y="320" font-size="15" font-weight="700" fill="#ffffff">docker stats</text>
+    <text x="1110" y="338" font-size="11" fill="#8f8f98">containers, host</text>
+  </g>
+
+  <text x="40" y="396" font-size="13" fill="#8f8f98">F1 LLM 503 · F2 Redis down · F3 LLM 429 · F4 checker CPU · F5 checker crash · F6 bad config</text>
+</svg>
