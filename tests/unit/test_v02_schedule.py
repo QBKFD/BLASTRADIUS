@@ -26,9 +26,9 @@ def ts(text: str) -> float:
 
 def test_each_block_holds_every_condition_once() -> None:
     runs = S.build_block_schedule(30001, F.SCHEDULE_IDS, 3, "dev")
-    assert len(runs) == 54 and [r.index for r in runs] == list(range(54))
+    assert len(runs) == 36 and [r.index for r in runs] == list(range(36))
     for b in range(3):
-        block = [r.fault_id for r in runs[b * 18 : (b + 1) * 18]]
+        block = [r.fault_id for r in runs[b * 12 : (b + 1) * 12]]
         assert sorted(block) == sorted(F.SCHEDULE_IDS)
     again = S.build_block_schedule(30001, F.SCHEDULE_IDS, 3, "dev")
     assert [(r.fault_id, r.load_seed, r.baseline_extra_s) for r in runs] == [
@@ -44,7 +44,7 @@ def test_each_block_holds_every_condition_once() -> None:
 def test_schedule_written_once_and_resumed(tmp_path: Path) -> None:
     root = tmp_path / "rec"
     runs = v02run.plan_runs("dev", 30001, root, blocks=2)
-    assert len(runs) == 36
+    assert len(runs) == 24
     with pytest.raises(FileExistsError):
         v02run.plan_runs("dev", 30001, root, blocks=2)
     lines = [
@@ -55,17 +55,24 @@ def test_schedule_written_once_and_resumed(tmp_path: Path) -> None:
     ]
     (root / "runs.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
     left = v02run.plan_runs("dev", 30001, root, blocks=2, resume=True)
-    assert [r.index for r in left] == list(range(3, 36))
+    assert [r.index for r in left] == list(range(3, 24))
     assert left[0].run_id == runs[3].run_id  # stored run ids, not new ones
     with pytest.raises(ValueError):
         v02run.plan_runs("dev", 30001, root, blocks=3, resume=True)
-    assert S.complete_blocks(set(range(18)) | {20}, 18) == 1
-    assert S.complete_blocks({0, 1}, 18) == 0
+    assert S.complete_blocks(set(range(12)) | {20}, 12) == 1
+    assert S.complete_blocks({0, 1}, 12) == 0
+
+
+def test_test_and_dev_counts_match_d177() -> None:
+    test = S.build_block_schedule(35001, F.SCHEDULE_IDS, 8, "test")
+    dev = S.build_block_schedule(30001, F.SCHEDULE_IDS, 2, "dev")
+    assert len(test) == 96 and len(dev) == 24
+    assert sum(r.fault_id.startswith("C") for r in test) == 24
 
 
 def test_fixed_order_for_debug_and_unknown_ids(tmp_path: Path) -> None:
-    runs = v02run.plan_runs("debug", 900, tmp_path, faults=["G11", "C3"])
-    assert [r.fault_id for r in runs] == ["G11", "C3"]
+    runs = v02run.plan_runs("debug", 900, tmp_path, faults=["G11", "C3", "G07"])
+    assert [r.fault_id for r in runs] == ["G11", "C3", "G07"]  # G07: headroom only
     with pytest.raises(SystemExit):
         v02run.plan_runs("debug", 900, tmp_path, faults=["F1"])
 

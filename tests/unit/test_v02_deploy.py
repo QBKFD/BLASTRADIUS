@@ -111,3 +111,10 @@ def test_setup_runtime_script(tmp_path: Path) -> None:
     ):
         assert (repo / "runtime" / "v02" / rel).read_bytes() == (V02 / src).read_bytes()
     assert (repo / "out" / "loadgen").is_dir()
+
+
+def test_app_image_has_iproute2_for_the_tc_sidecar() -> None:
+    from blastradius.v02.clients import SIDECAR_IMAGE
+
+    assert "iproute2" in (ROOT / "deploy" / "Dockerfile").read_text()
+    assert SERVICES["gateway"]["image"] == SIDECAR_IMAGE  # the image compose builds

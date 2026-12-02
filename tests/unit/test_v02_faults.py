@@ -17,7 +17,8 @@ from blastradius.v02.clients import (
     SOURCE_FILES,
     FileStore,
     HttpAdmin,
-    NsenterTc,
+    NetnsError,
+    SidecarTc,
     ToxiproxyToxics,
     qdisc_check,
 )
@@ -183,7 +184,12 @@ async def no_sleep(_: float) -> None:
 
 def test_catalog_ids_labels_and_balance() -> None:
     cat = F.catalog(g04_rps=6.0)
-    assert list(cat) == list(F.SCHEDULE_IDS) and len(cat) == 18
+    assert list(cat) == list(F.ALL_IDS) and len(cat) == 18
+    assert len(F.SCHEDULE_IDS) == 12 and set(F.SCHEDULE_IDS) <= set(F.ALL_IDS)
+    scheduled = [cat[i] for i in F.SCHEDULE_IDS if cat[i].fault_id != "none"]
+    assert Counter(f.component for f in scheduled) == {
+        "mock_llm": 2, "retriever": 2, "redis": 2, "checker": 1, "worker": 1, "gateway": 1,
+    }  # fmt: skip
     for f in cat.values():
         assert f.component in VOCAB_COMPONENTS and f.fault_type in VOCAB_TYPES
     faults = [f for f in cat.values() if f.fault_id != "none"]
@@ -198,7 +204,7 @@ def test_catalog_ids_labels_and_balance() -> None:
     assert cat["C3"].load_spike == {"factor": 1.5, "duration_s": 60.0}
 
 
-@pytest.mark.parametrize("sid", F.SCHEDULE_IDS)
+@pytest.mark.parametrize("sid", F.ALL_IDS)
 async def test_every_condition_injects_verifies_and_reverts(sid: str) -> None:
     ctx = make_ctx()
     fault = F.catalog(g04_rps=6.0)[sid]
@@ -247,44 +253,65 @@ def runner_for(responses: dict[tuple, CommandResult], calls: list):
     return run
 
 
-async def test_nsenter_tc_argv() -> None:
+class SidecarContainers:
+    def __init__(self, status: str = "running") -> None:
+        self.status = status
+
+    async def state(self, service):
+        return ContainerState(self.status, None, True)
+
+    async def container_id(self, service):
+        return "abc123"
+
+
+async def test_sidecar_tc_argv() -> None:
     calls: list = []
-    responses = {
-        ("docker", "compose"): CommandResult(0, "abc123\n", ""),
-        ("docker", "inspect"): CommandResult(0, "4242\n", ""),
-        ("sudo", "-n", "nsenter"): CommandResult(0, "qdisc netem 1: root loss 10%\n", ""),
-    }
-    run = runner_for(responses, calls)
-    tc = NsenterTc(ComposeControl(runner=run, compose_file="deploy/v02/compose.yaml"), runner=run)
+    run = runner_for({("docker", "run"): CommandResult(0, "qdisc netem 1: root loss 10%\n", "")},
+                     calls)  # fmt: skip
+    tc = SidecarTc(SidecarContainers(), runner=run)
     await tc.add_netem_loss("redis", 10.0)
-    assert calls[-1] == ["sudo", "-n", "nsenter", "-t", "4242", "-n", "tc", "qdisc", "add",
-                         "dev", "eth0", "root", "netem", "loss", "10%"]  # fmt: skip
+    assert calls[-1] == [
+        "docker", "run", "--rm", "--network", "container:abc123", "--cap-add", "NET_ADMIN",
+        "--user", "0", "--entrypoint", "tc", "blastradius-app:v02",
+        "qdisc", "add", "dev", "eth0", "root", "netem", "loss", "10%",
+    ]  # fmt: skip
     await tc.delete_root_qdisc("redis")
     assert calls[-1][-5:] == ["qdisc", "del", "dev", "eth0", "root"]
+    assert "NET_ADMIN" in calls[-1]
+    await tc.qdiscs("redis")
+    assert "NET_ADMIN" not in calls[-1] and calls[-1][-2:] == ["qdisc", "show"]
+    await tc.host_qdiscs()
+    assert calls[-1][:5] == ["docker", "run", "--rm", "--network", "host"]
+    assert "NET_ADMIN" not in calls[-1]
+    assert not any("sudo" in c or "nsenter" in c for argv in calls for c in argv)
 
 
 async def test_qdisc_check_fails_on_netem_left() -> None:
     calls: list = []
-    clean = {
-        ("docker", "compose"): CommandResult(0, "abc\n", ""),
-        ("docker", "inspect"): CommandResult(0, "7\n", ""),
-        ("sudo",): CommandResult(0, "qdisc noqueue 0: dev eth0 root\n", ""),
-        ("tc",): CommandResult(0, "qdisc fq_codel 0: dev ens3 root\n", ""),
-    }
-    run = runner_for(clean, calls)
-    tc = NsenterTc(ComposeControl(runner=run), runner=run)
-    out = await qdisc_check(tc)
+
+    def tc_with(container_out: str, status: str = "running") -> SidecarTc:
+        async def run(argv):
+            calls.append(argv)
+            if argv[4] == "host":
+                return CommandResult(0, "qdisc fq_codel 0: dev ens3 root\n", "")
+            return CommandResult(0, container_out, "")
+
+        return SidecarTc(SidecarContainers(status), runner=run)
+
+    out = await qdisc_check(tc_with("qdisc noqueue 0: dev eth0 root\n"))
     assert out["clean"] and not out["netem_left"]
-    dirty = dict(clean)
-    dirty[("sudo",)] = CommandResult(0, "qdisc netem 8001: dev eth0 root loss 10%\n", "")
-    run = runner_for(dirty, calls)
-    out = await qdisc_check(NsenterTc(ComposeControl(runner=run), runner=run))
+    out = await qdisc_check(tc_with("qdisc netem 8001: dev eth0 root loss 10%\n"))
     assert out["netem_left"] and not out["clean"]
-    stopped = dict(clean)
-    stopped[("docker", "inspect")] = CommandResult(0, "0\n", "")
-    run = runner_for(stopped, calls)
-    out = await qdisc_check(NsenterTc(ComposeControl(runner=run), runner=run))
-    assert not out["clean"] and out["errors"]
+    out = await qdisc_check(tc_with("", status="exited"))
+    assert not out["clean"] and "redis is not running" in out["errors"][0]
+
+
+async def test_sidecar_failure_is_reported() -> None:
+    async def run(argv):
+        return CommandResult(125, "", "Unable to find image")
+
+    with pytest.raises(NetnsError, match="Unable to find image"):
+        await SidecarTc(SidecarContainers(), runner=run).qdiscs("redis")
 
 
 def test_file_store_installs_every_variant(tmp_path) -> None:

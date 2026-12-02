@@ -67,7 +67,7 @@ def plan_runs(
     """The runs still to do. A block schedule is written once; --resume reads it
     back, checks it is the one these arguments give, and drops recorded indices."""
     if faults:
-        unknown = [f for f in faults if f not in F.SCHEDULE_IDS]
+        unknown = [f for f in faults if f not in F.ALL_IDS]
         if unknown:
             raise SystemExit(f"unknown condition ids: {unknown}")
         if resume:
@@ -99,7 +99,7 @@ def main() -> None:
     p.add_argument("--label", required=True, choices=["debug", "dev", "test"])
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--faults", help="fixed order, comma list, e.g. G01,G11,C2")
-    group.add_argument("--blocks", type=int, help="seeded blocks of all 18 conditions")
+    group.add_argument("--blocks", type=int, help="seeded blocks of the 12 conditions (D-177)")
     p.add_argument("--resume", action="store_true", help="continue a written block schedule")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--rate", type=float, required=True)
@@ -107,7 +107,6 @@ def main() -> None:
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--deadline", default=None, help="ISO UTC; no run starts that ends later")
     p.add_argument("--no-pause", action="store_true", help="ignore the Coach backup pause")
-    p.add_argument("--netns-prefix", default="sudo -n", help="command prefix for nsenter")
     args = p.parse_args()
     repo = Path.cwd()
     check_label_seed(args.label, args.seed, frozen=server.is_frozen(repo, S.FREEZE_TAG))
@@ -122,7 +121,7 @@ def main() -> None:
     async def make_deps():
         async with httpx.AsyncClient(timeout=10.0) as http:
             containers = ComposeControl(compose_file=str(repo / COMPOSE_FILE))
-            netns = clients.NsenterTc(containers, prefix=tuple(args.netns_prefix.split()))
+            netns = clients.SidecarTc(containers)
             ctx = F.V02Context(
                 containers=containers,
                 admin=clients.HttpAdmin(http),

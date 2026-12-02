@@ -1,6 +1,6 @@
 """v0.2 run schedule: seeded blocks, resume, and the Coach backup pause (D-175, D-176).
 
-Each block holds every condition once (G01 to G15, C1 to C3) in a seeded order,
+Each block holds every scheduled condition once (12 of them, D-177) in a seeded order,
 so a batch stopped at a block boundary leaves balanced classes (v0.1 stopped at
 92 of 140 runs with unequal classes, D-172). The schedule, with its run ids, is
 written once before the first run; `--resume` reads it back and runs the

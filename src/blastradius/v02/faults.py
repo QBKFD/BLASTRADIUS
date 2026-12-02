@@ -16,7 +16,10 @@ from blastradius.injector.faults import STRESS_EXTRA_S, Fault
 from blastradius.injector.interfaces import ContainerControl, RedisProbe
 from blastradius.v02 import topology
 
-SCHEDULE_IDS = (*(f"G{i:02d}" for i in range(1, 16)), "C1", "C2", "C3")
+ALL_IDS = (*(f"G{i:02d}" for i in range(1, 16)), "C1", "C2", "C3")
+# The 12 conditions in the dev and test schedules (D-177). The others stay
+# defined for debug and headroom runs.
+SCHEDULE_IDS = ("G01", "G03", "G06", "G09", "G10", "G11", "G12", "G14", "G15", "C1", "C2", "C3")
 
 
 class AdminApi(Protocol):
@@ -203,12 +206,13 @@ class RedisDown(V02Fault):
 
 
 class RedisPacketLoss(V02Fault):
-    """netem in the redis container's network namespace only (D-175)."""
+    """netem in the redis container's network namespace only, set from a sidecar
+    container (D-175, D-177)."""
 
     def __init__(self, loss_pct: float = 10.0) -> None:
         super().__init__(
             "G11", "redis_packet_loss", "shared", "redis", "network_loss",
-            {"loss_pct": loss_pct, "tool": "tc netem via nsenter"},
+            {"loss_pct": loss_pct, "tool": "tc netem in a sidecar"},
         )  # fmt: skip
 
     async def inject(self, ctx: V02Context) -> None:
@@ -375,8 +379,9 @@ class LoadSpikeDecoy(PlainControl):
 
 
 def catalog(g04_rps: float, duration_s: int = 120) -> dict[str, V02Fault]:
-    """Keyed by schedule id (G01 to G15, C1 to C3). G04's rate is set after the
-    capacity check, as F3's was (D-110)."""
+    """Every defined condition, keyed by id (G01 to G15, C1 to C3); the schedules
+    use SCHEDULE_IDS (D-177). G04's rate is set after the capacity check, as F3's
+    was (D-110)."""
     faults: dict[str, V02Fault] = {
         "G01": llm_errors("G01", 0.05),
         "G02": llm_errors("G02", 0.20),
@@ -397,5 +402,5 @@ def catalog(g04_rps: float, duration_s: int = 120) -> dict[str, V02Fault]:
         "C2": RestartDecoy(),
         "C3": LoadSpikeDecoy(),
     }
-    assert tuple(faults) == SCHEDULE_IDS
+    assert tuple(faults) == ALL_IDS
     return faults

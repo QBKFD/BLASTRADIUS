@@ -1881,3 +1881,78 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
 - **Not built yet**: the v0.2 headroom check script (V02_DESIGN.md capacity rules
   1 to 6), the methods' v0.2 topology description and features (dev step 5),
   the evaluation driver for v0.2 and the batch call site for Opus.
+
+### D-177 Owner answers on D-176; v0.2 run counts cut to 12 conditions and 96 test runs
+- 2026-12-02, before any v0.2 recording, capacity measurement or method run on
+  v0.2 data. Owner, except where marked proposed.
+1. **G15** stays at 20 ms for now. In the debug runs the share of the gateway's
+   checker calls that time out during the fault window is logged; if it is under
+   50%, an entry proposing 8 to 10 ms is written before the freeze.
+2. **G11 without a sudoers change** (supersedes the `sudo nsenter` part of D-175
+   item 3 and of D-176). tc runs in a throwaway sidecar container that joins the
+   redis container's network namespace:
+   `docker run --rm --network container:<redis id> --cap-add NET_ADMIN --user 0
+   --entrypoint tc blastradius-app:v02 qdisc ...`. The app image gains the
+   `iproute2` package (proposed: reuses the pinned base image, no new image).
+   The host's root namespace is read the same way with `--network host` and no
+   added capability. The post-run qdisc check (fail the run, stop the batch) and
+   the reset refusal stay, both through the sidecar.
+3. **Batch items** reported errored, expired or canceled stay counted as spent
+   (`release_unbilled=False`). Whether the provider bills them is **unverified**.
+4. **Run counts** (owner: cut for speed, about 12 conditions, 8 test runs and 2
+   dev runs each; the selection below is proposed). Supersedes D-175 item 8 and
+   the 180 test runs confirmed earlier the same day.
+   - **12 conditions**: 9 faults and the 3 controls.
+     | Kept | Why |
+     |---|---|
+     | G01 mock_llm 503 5% | low extreme of the graded errors, near the noise |
+     | G03 mock_llm 503 50% | high extreme |
+     | G06 retriever +500 ms | above the checker's 300 ms timeout: fallback, no errors |
+     | G09 retriever empty index | deep and silent |
+     | G10 redis down | shared dependency, fail open and CPU fallback |
+     | G11 redis 10% packet loss | shared dependency, network type |
+     | G12 checker intermittent 500s | intermittent |
+     | G14 worker memory 95% | async component; tests the anon memory fix (D-174) |
+     | G15 gateway checker timeout | fault at the entry point (D-175 item 7) |
+     | C1, C2, C3 | plain control, worker restart decoy, load spike decoy |
+   - **Dropped**: G02 (middle grade); G04 rate limit, G07 retriever CPU and G08
+     retriever crash (v0.1 F3, F4 and F5 moved deeper; G10 keeps an unavailable
+     fault); G05 +50 ms (G01 keeps a near-noise condition); G13 worker crash (G14
+     keeps the worker). `cpu_saturation` and `rate_limited` are no longer
+     injected and stay in the label vocabulary. All 15 stay defined in code; G04
+     and G07 remain usable as headroom stress runs (debug label only).
+   - Component balance: mock_llm 2, retriever 2, redis 2, checker 1, worker 1,
+     gateway 1.
+   - **Counts**: debug 1 per condition (12 runs); dev 2 per condition (24 runs, 2
+     blocks, about 3.2 h); test 8 per condition (96 runs: 72 fault, 24 controls,
+     8 blocks, about 12.8 h at 480 s per run, so 2 nights: 6 blocks, then 2).
+   - **Power** (exact McNemar, paired; Holm over the 6 tests of both families, so
+     the first test needs p < 0.05/6 = 0.0083 and the last p < 0.05; power given
+     at both bounds). "Back" is the share of runs where the rule baseline is right
+     and the method wrong (discordance against the method).
+     | Comparison | n | Scenario | Power at 0.0083 | at 0.05 |
+     |---|---|---|---|---|
+     | top-1 component | 72 | +0.15, back 0 | 0.86 | 0.97 |
+     | top-1 component | 72 | +0.20, back 0.05 | 0.67 | 0.87 |
+     | top-1 component | 72 | +0.10, back 0 | 0.43 | 0.74 |
+     | top-1 component | 150 (old plan) | +0.10, back 0.05 | 0.50 | 0.75 |
+     | false alarm | 24 | rules 0.35 vs 0.00 | 0.64 | 0.90 |
+     | false alarm | 24 | rules 0.25 vs 0.00 | 0.23 | 0.58 |
+     | false alarm | 30 (old plan) | rules 0.35 vs 0.00 | 0.88 | 0.98 |
+     Differences of 0.15 to 0.20 in top-1 component are detectable; 0.10 is not.
+     The false-alarm family loses most: the v0.1 gap (rules 5 of 14, statistical
+     0 of 14) would be found with probability 0.64 at the strict bound.
+     Not taken: 10 runs per control type (+6 runs, 102 in total) would restore
+     0.88 for that scenario.
+   - **Wilson 95% CI widths**: per condition at n = 8: 8 of 8 is 0.68 to 1.00;
+     4 of 8 is 0.22 to 0.78. Pooled fault runs at n = 72: 65 of 72 is 0.81 to
+     0.95; 36 of 72 is 0.39 to 0.61. Controls at n = 24: 0 of 24 is 0.00 to 0.14;
+     8 of 24 is 0.18 to 0.53.
+   - **Dev caveat**: 2 runs per condition gives the D-167 and D-169 tuning 18
+     fault runs and 6 controls (v0.1 had 30 and 5).
+   - **LLM budget** at 10,000 input and 300 output tokens per call: dev prompt
+     tuning 72 Haiku calls EUR 0.09; pre-freeze measurement EUR 0.26; Haiku on
+     96 runs x 2 views EUR 0.24; Haiku extras on a 60-run subset (5 per
+     condition) EUR 0.38; Opus on all 96 runs by batch EUR 2.43; reserve EUR 1.00.
+     New spend EUR 4.40, project total EUR 6.28 of EUR 10 (EUR 7.75 at 15,000
+     input tokens, EUR 9.23 at 20,000).

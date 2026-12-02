@@ -1,6 +1,6 @@
 """Real implementations of the v0.2 injector interfaces: admin ports, runtime
-config files, Toxiproxy toxics, netem through nsenter, and the post-run qdisc
-check (D-175)."""
+config files, Toxiproxy toxics, netem through a tc sidecar container, and the
+post-run qdisc check (D-175, D-177)."""
 
 from __future__ import annotations
 
@@ -119,60 +119,69 @@ class NetnsError(RuntimeError):
     pass
 
 
-class NsenterTc:
-    """`tc` inside one container's network namespace, run from the host with
-    `nsenter -t <pid> -n` (D-175). Only the network namespace is entered, so the
-    host's `tc` binary is used and nothing outside that namespace changes.
-    Needs root: the command prefix defaults to `sudo -n`."""
+SIDECAR_IMAGE = "blastradius-app:v02"  # app image with iproute2 (deploy/Dockerfile, D-177)
+
+
+class SidecarTc:
+    """`tc` in a throwaway sidecar container (D-177; no sudoers change, no host
+    tool). For a service, the sidecar joins that container's network namespace
+    (`--network container:<id>`) with NET_ADMIN and runs as root inside the
+    sidecar only; nothing outside that namespace changes. The host's root
+    namespace is read with `--network host` and no added capability."""
 
     def __init__(
         self,
         containers: ComposeControl,
         runner: Runner = run_command,
-        prefix: tuple[str, ...] = ("sudo", "-n"),
+        image: str = SIDECAR_IMAGE,
         iface: str = NETNS_IFACE,
     ) -> None:
         self.containers = containers
         self.runner = runner
-        self.prefix = list(prefix)
+        self.image = image
         self.iface = iface
 
-    async def _pid(self, service: str) -> str:
-        cid = await self.containers.container_id(service)
-        res = await self.runner(["docker", "inspect", "-f", "{{.State.Pid}}", cid])
-        pid = res.stdout.strip()
-        if res.returncode != 0 or not pid.isdigit() or pid == "0":
-            raise NetnsError(f"{service} has no running process (pid {pid!r})")
-        return pid
+    def argv(self, network: str, args: list[str], net_admin: bool) -> list[str]:
+        caps = ["--cap-add", "NET_ADMIN"] if net_admin else []
+        return [
+            "docker", "run", "--rm", "--network", network, *caps,
+            "--user", "0", "--entrypoint", "tc", self.image, *args,
+        ]  # fmt: skip
 
-    async def _tc(self, service: str, args: list[str]) -> str:
-        pid = await self._pid(service)
-        argv = [*self.prefix, "nsenter", "-t", pid, "-n", "tc", *args]
+    async def _run(self, network: str, args: list[str], net_admin: bool) -> str:
+        argv = self.argv(network, args, net_admin)
         res = await self.runner(argv)
         if res.returncode != 0:
             raise NetnsError(f"{' '.join(argv)} failed ({res.returncode}): {res.stderr.strip()}")
         return res.stdout
 
+    async def _network(self, service: str) -> str:
+        try:
+            state = await self.containers.state(service)
+        except Exception as exc:
+            raise NetnsError(f"{service}: {exc}") from exc
+        if state.status != "running":
+            # A sidecar cannot join the namespace of a stopped container.
+            raise NetnsError(f"{service} is not running ({state.status})")
+        return "container:" + await self.containers.container_id(service)
+
     async def add_netem_loss(self, service: str, loss_pct: float) -> None:
-        await self._tc(
-            service, ["qdisc", "add", "dev", self.iface, "root", "netem", "loss", f"{loss_pct:g}%"]
-        )
+        args = ["qdisc", "add", "dev", self.iface, "root", "netem", "loss", f"{loss_pct:g}%"]
+        await self._run(await self._network(service), args, net_admin=True)
 
     async def delete_root_qdisc(self, service: str) -> None:
-        await self._tc(service, ["qdisc", "del", "dev", self.iface, "root"])
+        args = ["qdisc", "del", "dev", self.iface, "root"]
+        await self._run(await self._network(service), args, net_admin=True)
 
     async def qdiscs(self, service: str) -> str:
-        return await self._tc(service, ["qdisc", "show"])
+        return await self._run(await self._network(service), ["qdisc", "show"], net_admin=False)
 
     async def host_qdiscs(self) -> str:
-        res = await self.runner(["tc", "qdisc", "show"])
-        if res.returncode != 0:
-            raise NetnsError(f"tc qdisc show failed ({res.returncode}): {res.stderr.strip()}")
-        return res.stdout
+        return await self._run("host", ["qdisc", "show"], net_admin=False)
 
 
-async def qdisc_check(netns: NsenterTc, services: tuple[str, ...] = ("redis",)) -> dict:
-    """Post-run check (D-175): qdiscs in the host's root namespace and in each
+async def qdisc_check(netns: SidecarTc, services: tuple[str, ...] = ("redis",)) -> dict:
+    """Post-run check (D-175, D-177): qdiscs in the host's root namespace and in each
     listed container's namespace. `netem_left` is True if any shows netem; a
     namespace that cannot be read is reported and counts as not clean."""
     out: dict = {"host": None, "containers": {}, "errors": []}
