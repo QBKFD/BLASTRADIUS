@@ -29,6 +29,9 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "ruff>=0.8",
 ]
+figures = [
+    "matplotlib>=3.11.2",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]

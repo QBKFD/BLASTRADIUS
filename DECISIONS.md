@@ -1756,3 +1756,20 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   total project spend about EUR 1.93 of the EUR 3 cap.
 - Driver: `scripts/evaluate.py` (subset, free, llm, report); `report` rebuilds
   results.json and results.md from the stored diagnoses.
+
+## v0.1 write-up, 2026-12-02
+
+### D-174 Rule false alarms on the test controls: all mock_llm memory_saturation
+- 2026-12-02, after test results; record only, no method or score change (D-170:
+  keep the memory artefact as is and document it).
+- Source: the stored rule diagnoses (full view, cut 120 s) and the runs'
+  `docker_stats.csv`. The 5 rule false alarms on the 14 test controls (results.json)
+  all have top-1 (mock_llm, memory_saturation): r_0d9759001d9777a1,
+  r_73cd59f6e7a0fd8f, r_74cfdb80b9100b66, r_965e3b15a455af46, r_b65ce5560cdda991.
+- mock_llm memory over its limit in `docker_stats.csv`, whole run: those 5 runs
+  start at 0.876 to 0.927 and peak at 0.929 to 0.982; the other 9 controls start
+  at 0.666 to 0.825 and peak at 0.721 to 0.877. The rule fires at 0.9 (D-139).
+- Reclaimable kernel slab inside that figure was confirmed with cgroup
+  `memory.stat` on one dev control (D-168, about 195 MiB). Test recordings hold
+  `docker stats` only, so for the test runs the slab cause is inferred from the
+  same pattern, not measured.
