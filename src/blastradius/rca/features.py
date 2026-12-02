@@ -29,6 +29,16 @@ LABELS_NOT_CATEGORIES = frozenset({"job", "instance", "service", "route", "le"})
 DEFAULT_SCRAPE_S = 5.0
 
 
+def memory_fraction(d) -> float | None:
+    """Memory over its limit for one docker row. Uses cgroup anon when the
+    recording has it (v0.2, D-175); docker stats memory otherwise (v0.1, where it
+    includes reclaimable slab, D-168, D-174)."""
+    if not d.mem_limit_bytes:
+        return None
+    used = d.mem_anon_bytes if getattr(d, "mem_anon_bytes", None) is not None else d.mem_bytes
+    return None if used is None else used / d.mem_limit_bytes
+
+
 @dataclass(frozen=True)
 class FeatureParams:
     # A share, rate ratio or percentile needs at least this many events (D-137).
@@ -239,11 +249,7 @@ class Evidence:
             c = container_component(d.container)
             if c is not None:
                 running = d.state == RUNNING
-                frac = (
-                    d.mem_bytes / d.mem_limit_bytes
-                    if running and d.mem_bytes is not None and d.mem_limit_bytes
-                    else None
-                )
+                frac = memory_fraction(d) if running else None
                 rows[c].append((d.ts, d.cpu_pct if running else None, frac, running))
         self.docker_ts = sorted({d.ts for d in self.view.docker})
         self.docker = {c: _Sorted(v) for c, v in rows.items()}

@@ -111,13 +111,21 @@ file.
 
 ## docker_stats.csv
 
-- Header `ts,container,state,cpu_pct,mem_bytes,mem_limit_bytes`.
+- Header `ts,container,state,cpu_pct,mem_bytes,mem_limit_bytes,mem_anon_bytes`
+  (v0.2; v0.1 recordings have no `mem_anon_bytes` column, and the loader treats
+  it as empty).
 - One row per container per sample (every 2 s), for every container of the
   compose project, running or not. `container` is the compose container name
   (`blastradius-checker-1`). `state` is the Docker state (`running`, `exited`,
   `restarting`, ...).
-- For a container that is not running, `cpu_pct`, `mem_bytes` and
-  `mem_limit_bytes` are empty.
+- For a container that is not running, `cpu_pct`, `mem_bytes`,
+  `mem_limit_bytes` and `mem_anon_bytes` are empty.
+- `mem_bytes` is `docker stats` memory, which includes page cache and
+  reclaimable kernel slab (D-168, D-174). `mem_anon_bytes` is the `anon` field
+  of the container's cgroup v2 `memory.stat`, read in the same sample (D-175).
+  When a recording has `mem_anon_bytes`, the methods' memory feature
+  (`d_mem_frac`) is `mem_anon_bytes / mem_limit_bytes`; otherwise it is
+  `mem_bytes / mem_limit_bytes` as in v0.1.
 - `cpu_pct` is percent of one core, as `docker stats` prints it (100 = one full
   core; the checker's cap is `cpus: 1.0`, so its maximum is about 100).
 - Full view only.

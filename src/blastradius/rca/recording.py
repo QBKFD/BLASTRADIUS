@@ -116,6 +116,7 @@ class DockerRow:
     cpu_pct: float | None
     mem_bytes: float | None
     mem_limit_bytes: float | None
+    mem_anon_bytes: float | None = None  # v0.2 recordings only (D-175)
 
 
 @dataclass(frozen=True)
@@ -331,6 +332,7 @@ def load_docker(path: Path) -> list[DockerRow]:
             cpu_pct=_opt_float(r.get("cpu_pct")),
             mem_bytes=_opt_float(r.get("mem_bytes")),
             mem_limit_bytes=_opt_float(r.get("mem_limit_bytes")),
+            mem_anon_bytes=_opt_float(r.get("mem_anon_bytes")),
         )
         for r in csv.DictReader(io.StringIO(_read_text(path)))
     ]
