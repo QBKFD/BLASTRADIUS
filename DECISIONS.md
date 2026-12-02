@@ -1808,3 +1808,76 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   and 300 output tokens per call: new spend EUR 7.04, project total EUR 8.92 of
   EUR 10 (Opus batch on 180 runs EUR 4.55); breaks the cap above about 12,000
   input tokens per call, which the pre-freeze measurement checks (D-064).
+
+### D-176 v0.2 build details (branch v02)
+- 2026-12-02, before any v0.2 recording, capacity measurement or method run on
+  v0.2 data; proposed (choices made while building V02_DESIGN.md and D-175).
+  Nothing has run on the server.
+- **Code layout.** v0.2 services, faults, schedule and runner CLI are in
+  `src/blastradius/v02/`; compose and configs in `deploy/v02/`. v0.1 stays as at
+  `v0.1-freeze` apart from shared changes listed below; v0.1 tests still pass.
+- **Ports.** Service ports gateway 8000, checker 8001, mock_llm 8002, retriever
+  8003, worker 8004 (inside the compose network only). Admin ports 19001 to 19005
+  on 127.0.0.1. Nine Toxiproxy proxies (`deploy/v02/toxiproxy.json`, generated
+  from `v02/topology.py` and kept equal by a test).
+- **Retriever.** Embedding: hashed bag of words and word pairs, 256 dimensions,
+  L2-normalised, plus chained SHA-256 CPU work (`RETRIEVER_EMBED_ITERATIONS`,
+  default 4000, to be calibrated on the server). Cache key `emb:<sha256 prefix>`,
+  TTL 60 s. The cache outcome (hit, miss, error) is a span attribute only, not a
+  metric (D-069). Corpus: the 7 injection sentences of the prompt set
+  (`deploy/v02/retriever/index.yaml`); G09 loads an index with an empty corpus.
+- **Checker policy** (`deploy/v02/checker/policy.yaml`): threshold 0.9; 3 keywords
+  weigh 1.0 and 4 weigh 0.5; similarity term weight 1.0, counted at similarity
+  0.42 or more. Measured on `data/prompts.jsonl` (no system run): benign prompts
+  reach at most 0.35 similarity, malicious at least 0.475. Normal: 100 of 100
+  malicious and 0 of 1900 benign blocked. Retriever unreachable (fallback) or
+  empty index: 47 of 100 malicious blocked, 0 benign. So G05/G06/G08/G09 shift
+  the checker's block share from about 5% to about 2.4%.
+- **Worker.** Redis Streams consumer group `workers` on stream `audit` (gateway
+  trims it to about 10,000 entries). Own pending messages are read again every
+  10 s. Metrics: `worker_messages_total{result}`, `worker_queue_pending`,
+  `worker_queue_oldest_pending_age_seconds`. The consume span is a child of the
+  gateway's `audit publish` producer span (traceparent in the message).
+- **G12** on/off cycles run inside the checker (start time set by the admin call);
+  the injector writes the on-periods into ground truth `params.on_periods`
+  (new optional `observed` step in `injector.execute`).
+- **G14** ballast grows the worker's anon memory to 95% of `memory.max` in 8 MiB
+  steps over 30 s, writing every page. The revert starts the worker again if it
+  was OOM-killed.
+- **G15** is a config file swap plus reload (gateway checker timeout 0.02 s), as
+  F6 and G09 are.
+- **Controls** keep `fault_id` "none" (the scorer's control marker); the type is
+  in `fault_name` (control_plain, control_restart, control_load_spike) and in
+  `params.decoy`. C2 is `docker compose restart -t 10 worker`. C3's spike (x1.5,
+  60 s, from the placebo incident time) is part of the load generator's schedule,
+  drawn from its own seeded stream; without a spike the schedule is unchanged.
+- **netem (G11).** `sudo -n nsenter -t <pid> -n tc qdisc add dev eth0 root netem
+  loss 10%` on the redis container; the host's `tc` binary in the container's
+  network namespace only. **Needs a sudoers rule on the server for `nsenter`**,
+  which is a server change: owner decision before any v0.2 debug run. The
+  post-run check (`v02/clients.qdisc_check`) reads the host and redis qdiscs; a
+  netem qdisc left, or a namespace it cannot read, fails the run and stops the
+  batch. The reset refuses to start a run with netem present; it never removes
+  it silently.
+- **Schedule.** Blocks of the 18 conditions in a seeded order; schedule written
+  once (refuses to overwrite); `--resume` reads it back, checks it matches the
+  arguments and runs the indices not in runs.jsonl (which now records the
+  schedule index). Proposed seed ranges as V02_DESIGN.md: dev 30000 to 34999,
+  test 35000 to 39999, freeze tag `v0.2-freeze`. Pause: no run in progress
+  between 03:25 and 03:50 Europe/Berlin (D-157 backup at 03:30 plus up to 15 min).
+- **Memory recording.** `docker_stats.csv` gains `mem_anon_bytes` (cgroup
+  memory.stat anon, same sample); `cgroup.csv` (raw, not in recordings) gains
+  memory.current, memory.max, anon, file, slab_reclaimable and
+  slab_unreclaimable. `d_mem_frac` uses anon over the limit when the column is
+  present, docker stats memory otherwise, so v0.1 recordings score as before.
+- **Batch path** (`llm/batch.py`). Errored, expired and canceled items keep their
+  reservation open by default (`release_unbilled=False`), because whether they are
+  billed is still unchecked (D-124); each is resubmitted once (D-060). Default cap
+  in code raised to EUR 10 (D-175).
+- **Shared code changed** (v0.1 behaviour unchanged, tests pass): runner hooks
+  (`fault_for`, `reset_fn`, `post_run`, `config_files`) and pause windows in
+  `experiment/run.py`; compose file parameter in `experiment/server.py`;
+  `ComposeControl.restart`; loadgen `--spike-*` options.
+- **Not built yet**: the v0.2 headroom check script (V02_DESIGN.md capacity rules
+  1 to 6), the methods' v0.2 topology description and features (dev step 5),
+  the evaluation driver for v0.2 and the batch call site for Opus.
