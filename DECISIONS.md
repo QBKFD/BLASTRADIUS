@@ -1967,3 +1967,52 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
    are found by the pattern `coach-backend*` (proposed; check against the
    survey). The G15 timeout-share log of item 1 is a debug-run procedure, not
    code yet.
+
+### D-178 Fault visibility check before any method runs; block rate and queue depth in the evidence
+- 2026-12-02, before any v0.2 recording or method run on v0.2 data. Owner
+  (review pasted 2026-12-02); implementation details proposed. The review's last
+  sentence was cut off ("Make sure block rate and queue metrics a..."); read as
+  "are in every method's evidence".
+- **Visibility check.** After the v0.2 debug runs and before any method runs on
+  v0.2 data, `python -m blastradius.v02.visibility <debug roots>` checks that
+  each fault moved at least one raw signal the methods receive: errors,
+  latency, block rate, CPU, anon memory or queue depth (plus presence and the
+  load generator's view). It reads the full view at the primary cut, the same
+  files the methods get (D-163); ground truth only labels the condition.
+  Windows as the methods use: baseline incident - 105 s to - 5 s (D-140), fault
+  window incident to + 120 s, 10 s bins. A signal is visible when the two window
+  means differ by more than max(3 standard errors of the difference, a floor),
+  or it appears or disappears. Floors: shares 0.02 (block rate 0.01), latency 5%
+  of baseline (at least 1 ms), CPU 5 points, anon memory 0.02 of the limit,
+  queue 5 messages, presence 0.2. Faults with no visible signal are listed and
+  reported to the owner; the fix goes into the evidence, not the fault. Controls
+  are listed with what moved, as a check on the thresholds.
+- The same report gives the G15 log of D-177 item 1: `calls->checker.error_share`
+  in the fault window is the share of the gateway's checker calls that failed
+  (timeouts are recorded as errors, D-158).
+- **Block rate in the evidence** (checked, no change needed in the feature
+  layer): the checker's `checker.verdict` span attribute (`attr:checker.verdict=
+  block`), its `checker_verdicts_total` counter (`m_attr:verdict=block`) and the
+  gateway's `gateway.decision` (`attr:gateway.decision=blocked`) are features
+  for every method; the LLM summary prints them in every variant (unit test).
+- **Queue depth in the evidence** (new): gauges named `worker_queue_*` are read as
+  `m_gauge:<name>` (mean over the window). Other gauges stay out, so v0.1
+  recordings give the same features as before. `worker_messages_total{result}`
+  is already a categorical counter (`m_attr:result=failed`).
+- **Gap before the methods can use any of this on v0.2 data** (dev step 5 of
+  V02_DESIGN.md; not done): `rca/topology.py` (components, callees, jobs, proxy
+  ports, container names), the app-only job list in `rca/recording.py`, the LLM
+  answer schema's component list and the random baseline's candidates are still
+  v0.1. Until they are switched, every method ignores retriever and worker
+  data, including the queue gauges. The rule baseline has no rule that reads the
+  block share without an error rule firing first (D-144) or the queue depth; the
+  statistical method does not score `m_gauge:` features. Those changes are
+  method changes made before the freeze through the D-167 and D-169 dev
+  procedures (owner: allowed then, not after).
+- **G09 margin** (estimate, no run): at 20 rps the checker sees about 200 calls
+  per 10 s bin; its block share falls from about 5% to about 2.4% (D-176), about
+  4 standard errors against the check's 3. Visible, with little margin; the
+  debug runs decide.
+- **G07**: the review lists retriever CPU (G07) among the faults likely to
+  separate the methods; D-177 dropped it from the schedules. Not changed here;
+  owner decision.

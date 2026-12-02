@@ -317,7 +317,11 @@ starts; anything changed after a later step is logged as made after results.
    verification, revert) and the decoys, with expected symptoms in FAULTS.md.
    Debug runs check that each injection works and is verified; symptoms are
    compared with the expectations, and differences are written as "revised after
-   debug runs". No RCA method runs on debug data.
+   debug runs". No RCA method runs on debug data. The visibility check
+   (`blastradius.v02.visibility`, D-178) confirms that each fault moves at least
+   one raw signal the methods receive (errors, latency, block rate, CPU, anon
+   memory, queue depth); a fault with none is reported, and the evidence is
+   fixed, not the fault.
 3. **Before dev recording**: catalog frozen; run counts (D-177); seed ranges (proposed:
    dev 30000 to 34999, test 35000 to 39999); the blocked schedule.
 4. **Before any method runs on v0.2 data**: primary metric and scoring, written as
@@ -334,7 +338,10 @@ starts; anything changed after a later step is logged as made after results.
      evidence cuts, time to diagnosis, cost.
 5. **Dev**: method changes are limited to the topology description, the new
    features (anon memory, queue metrics) and the D-167 and D-169 tuning
-   procedures, re-run on v0.2 dev data.
+   procedures, re-run on v0.2 dev data. Before this step the methods still use
+   the v0.1 topology and ignore retriever and worker data (D-178 lists what has
+   to change). Block rate and queue depth must be in every method's evidence,
+   the LLM summary included (D-178).
 6. **Freeze** (D-042): tag `v0.2-freeze`, values logged; then the test set.
 
 ## Open questions

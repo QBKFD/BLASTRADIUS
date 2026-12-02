@@ -72,3 +72,29 @@ def toxiproxy_config() -> list[dict]:
 
 def proxy_url(name: str) -> str:
     return f"http://toxiproxy:{PROXIES[name][0]}"
+
+
+def client_target(attributes: dict) -> str | None:
+    """Component a client span calls (as rca.topology.client_target, v0.2 ports)."""
+    from urllib.parse import urlsplit
+
+    if attributes.get("db.system") == "redis":
+        return "redis"
+    url = attributes.get("url.full") or attributes.get("http.url")
+    port = None
+    if isinstance(url, str):
+        try:
+            port = urlsplit(url).port
+        except ValueError:
+            port = None
+    if port is None:
+        raw = attributes.get("server.port", attributes.get("net.peer.port"))
+        port = int(raw) if isinstance(raw, int | str) and str(raw).isdigit() else None
+    return TARGET_PORTS.get(port) if port is not None else None
+
+
+def container_component(name: str) -> str | None:
+    """Compose service for a container name (`blastradius-<service>-1`)."""
+    base = name.removeprefix("blastradius-")
+    base = base.rsplit("-", 1)[0] if base.rsplit("-", 1)[-1].isdigit() else base
+    return base if base in COMPONENTS else None

@@ -27,6 +27,10 @@ REQUESTS_TOTAL = "http_server_requests_total"
 DURATION = "http_server_request_duration_seconds"
 LABELS_NOT_CATEGORIES = frozenset({"job", "instance", "service", "route", "le"})
 DEFAULT_SCRAPE_S = 5.0
+# Gauges read as features (mean over the window): the v0.2 queue depth metrics
+# (D-178). Other gauges (in-flight requests, process_*) stay out, so v0.1
+# recordings give the same features as before.
+GAUGE_PREFIXES = ("worker_queue_",)
 
 
 def memory_fraction(d) -> float | None:
@@ -209,7 +213,13 @@ class Evidence:
         self.req_steps: dict[str, dict[str, _Steps]] = {}
         self.dur_steps: dict[str, tuple[_Steps, _Steps]] = {}
         self.cat_steps: dict[str, dict[str, dict[str, _Steps]]] = {}
+        self.gauges: dict[str, dict[str, _Sorted]] = {}
         for job, items in by_job.items():
+            self.gauges[job] = {
+                s.name: _Sorted([(ts, v) for ts, v in s.samples])
+                for s in items
+                if s.name.startswith(GAUGE_PREFIXES)
+            }
             app = [s for s in items if s.name != "up" and not s.name.startswith("scrape_")]
             first = min((s.samples[0][0] for s in app if s.samples), default=0.0)
             born_after = first + 1.5 * self.scrape_s
@@ -324,6 +334,10 @@ class Evidence:
             cnt = s_count.total(t0, t1)
             if cnt >= n:
                 out["m_latency_mean"] = s_sum.total(t0, t1) / cnt
+        for name, points in self.gauges.get(job, {}).items():
+            vals = points.window(t0, t1)
+            if vals:
+                out[f"m_gauge:{name}"] = statistics.fmean(e[1] for e in vals)
         for label, values in self.cat_steps.get(job, {}).items():
             totals = {v: s.total(t0, t1) for v, s in values.items()}
             all_ = sum(totals.values())
