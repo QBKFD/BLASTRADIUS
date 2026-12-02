@@ -32,7 +32,7 @@ from typing import Any, Protocol
 
 import yaml
 
-CAP_EUR = 3.0
+CAP_EUR = 10.0  # project cap, raised from EUR 3 by D-175
 MAX_INPUT_TOKENS = 100_000
 # Multiplier on counted input tokens in the worst-case reservation (D-125).
 INPUT_TOKEN_MARGIN = 1.0
