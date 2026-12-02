@@ -1725,3 +1725,34 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   recorded and their seeds stay unused. No resume, no further test runs.
 - Reported accuracy is per fault and pooled over these counts, with Wilson CIs;
   the unequal class sizes are stated wherever pooled numbers appear.
+
+### D-173 Test analysis on the 92 runs, written before any test diagnosis
+- 2026-12-02, after the test recording, before any method ran on a test run;
+  owner (Opus on the standard API); details proposed. Adapts PLAN.md "Planned
+  metrics", "Preregistered primary comparison" and the LLM budget section to D-172.
+- Deviation, logged here: the freeze entry (D-171) did not list the primary family
+  or the LLM subset run ids, and no steal threshold was fixed after stage 1
+  (D-028). Both lists are fixed now, before scoring; the steal analysis becomes
+  descriptive (below). Prices were not re-read at the freeze: the guard uses
+  `llm_spend/prices.yaml` as read on 2026-11-25.
+- Primary comparison: top-1 component, full view, cut 120 s, sample 1, the 78 test
+  fault runs pooled. Family: statistical and LLM Haiku 5.5, each against the rule
+  baseline; exact McNemar, Holm, alpha 0.05; paired bootstrap 95% CI of the
+  difference (10,000 resamples, seed 0). Random baseline and Opus are descriptive.
+- Rule baseline, statistical method, random baseline: every run, both views, cuts
+  15, 30, 60 and 120 s, frozen defaults (D-168, D-171).
+- LLM, variant V2, effort low, max_tokens 8000 (D-171), standard Messages API for
+  both models (D-170 for Haiku; owner for Opus, replacing D-060's batch API):
+  Haiku sample 1 on all 92 runs in both views at 120 s; Opus 5.5 on the subset,
+  full view, 120 s, sample 1; Haiku on the subset, full view, samples 2 and 3 at
+  120 s and sample 1 at 15, 30 and 60 s. Jobs in that order. No answer is re-run;
+  an API error or parse failure counts as wrong (D-061, D-149, D-153).
+- LLM subset: seeded (`subset:20001`), stratified, 8 runs per fault plus 12
+  controls, drawn from the run ids alone: `results/test/subset-20001.json`
+  (sha256 `6ab088085b8cf1feb50094b85f8f1ad1827c656a79dff6139f6633fa9569af1b`).
+- Steal: per-run mean and max over the fault window reported as a distribution;
+  no runs excluded.
+- Estimated LLM cost: Haiku 484 calls about EUR 0.29, Opus 60 calls about EUR 1.47;
+  total project spend about EUR 1.93 of the EUR 3 cap.
+- Driver: `scripts/evaluate.py` (subset, free, llm, report); `report` rebuilds
+  results.json and results.md from the stored diagnoses.

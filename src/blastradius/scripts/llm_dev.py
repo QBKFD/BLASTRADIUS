@@ -76,10 +76,11 @@ def run_one(
     guard: BudgetGuard,
     purpose: str,
     build: Callable[..., dict] = llm_method.build_request,
+    cut_s: float = CUT_S,
 ) -> dict:
     """One diagnosis. Returns the request text, usage and parsed answer."""
     incident = load_incident_time(run_dir)
-    view = load_view(run_dir, kind, cut_s=CUT_S)
+    view = load_view(run_dir, kind, cut_s=cut_s)
     request = build(view, incident, model)
     user_text = request["messages"][0]["content"]
     t0 = time.perf_counter()
