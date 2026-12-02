@@ -1,5 +1,9 @@
 # Decisions
 
+Report files named in this document (STAGE1.md, DAY_REPORT.md, MORNING_REPORT*.md,
+TEST_COMPLETE.md) are sections of [docs/archive/REPORTS.md](docs/archive/REPORTS.md)
+since 2026-12-02.
+
 Every design choice, when it was made, and whether it was made before or after seeing
 any results. "Results" means any measurement from the system: baseline noise, dev
 runs, test runs or RCA scores.

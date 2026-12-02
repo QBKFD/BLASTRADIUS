@@ -1,5 +1,9 @@
 # BLASTRADIUS plan
 
+Report files named in this document (STAGE1.md, DAY_REPORT.md, MORNING_REPORT*.md,
+TEST_COMPLETE.md) are sections of [docs/archive/REPORTS.md](docs/archive/REPORTS.md)
+since 2026-12-02.
+
 ## Goal
 
 Measure how accurately different root cause analysis (RCA) methods identify the root
