@@ -2370,3 +2370,41 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   constants in `rca/`, docs and results), so no rebuild.
 - Scoring plan for the test set (primary family, subsets) is written in a later
   entry before any method runs on a test run. Nothing is scored now.
+
+### D-191 v0.2 test scoring plan, written before any test diagnosis
+- 2026-12-03, during the test recording (73 of 110 runs done), before any method
+  ran on a v0.2 test run; details proposed, following V02_DESIGN.md step 4,
+  D-175 and D-179.
+- Driver: `blastradius.scripts.evaluate_v02` (evaluate.py stays the v0.1 driver).
+  Frozen settings from D-190. Every diagnosis is one file; nothing is recomputed
+  or re-run (D-061). Checked on mini recordings with fakes
+  (`tests/unit/test_evaluate_v02.py`) and on the dev set (free methods only:
+  rules 12 of 20, statistical 14 of 20, 0 false alarms each, as D-188).
+- Test set: the runs of seed 35001 under `recordings/v02/test` with
+  `injection_verified` true; unverified runs are excluded and counted. If the
+  batch ends short of 110 runs, the recorded runs are the test set (as D-172).
+- **Primary comparisons**: full view, cut 120 s, sample 1; each of statistical,
+  LLM Haiku 5.5 and LLM Opus 5.5 against the rule baseline, exact McNemar, Holm
+  over all 6 tests together, alpha 0.05; paired bootstrap 95% CI of the
+  difference (10,000 resamples, seed 0).
+  1. Top-1 component on the fault runs pooled (80 planned).
+  2. False alarm on the controls (30 planned; the restart decoy and the load
+     spike count as controls): paired "top-1 is none"; a failed diagnosis is a
+     false alarm. The difference is reported as a false alarm rate difference.
+- Scoring rules: truth is the ground truth record (G11 is redis network_loss;
+  G09 retriever misconfiguration; G15 gateway misconfiguration). A failed
+  diagnosis (exception, API error, parse failure) counts as wrong. Random
+  baseline descriptive; random-guess rates for 7 components (6 plus none) and 49
+  pairs.
+- **LLM jobs**, V2, topology v0.2, effort low, max_tokens 8000, structured
+  output: Haiku standard API, sample 1 at 120 s on every run in both views; Haiku
+  on the subset (seed `subset:35001`, 5 runs per condition, 65 runs) samples 2 and
+  3 at 120 s and sample 1 at 15, 30 and 60 s (full view); Opus on every run,
+  full view, 120 s, sample 1, through the Message Batches API (D-175). Batch items
+  that fail are resubmitted once (D-060); a second failure counts as wrong.
+- Descriptive: per condition, per control type, app-only view, secondary metrics
+  (top-3, pairs), evidence cuts 15, 30, 60 s, time to diagnosis, run-to-run
+  agreement (Haiku samples 1 to 3), cost, CPU steal.
+- Cost estimate from the dev tuning (Haiku V2 mean 6,435 input tokens): Haiku 545
+  calls about EUR 0.50; Opus 110 batch calls about EUR 2.5; total about EUR 3,
+  project about EUR 5 of EUR 10.
