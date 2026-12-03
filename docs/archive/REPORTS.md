@@ -17,6 +17,7 @@ Contents:
 - `MORNING_REPORT-v02.md`: v0.2 capacity, headroom and debug runs, 2026-12-02 (stopped at the dev gate)
 - `MORNING_REPORT-v02-dev.md`: v0.2 dev set and tuning, 2026-12-03 (stopped before the freeze)
 - `TEST_COMPLETE-v02.md`: v0.2 test set recording: stopped by the owner after 84 of 110 runs
+- `RESULTS-v02.md`: v0.2 test results on the 84 runs (D-191, D-192)
 
 
 ## STAGE1.md: Stage 1 plan: toy system and observability
@@ -1039,4 +1040,73 @@ and D-192 were written.
   files, all containers running and healthy (Jaeger restarted by run 85's reset
   step, which finished on its own).
 - Runs 85 to 110 were not started; their seeds are unused.
+
+
+## RESULTS-v02.md: v0.2 test results on the 84 runs (D-191, D-192)
+
+
+Scored after D-192, with the D-191 plan and the D-190 frozen settings, by
+`blastradius.scripts.evaluate_v02`. Full tables: `results/v02-test/results.md`
+and `results.json`; Haiku subset run ids in `results/v02-test/subset.json`.
+Per-run diagnoses stay local (not committed), as in v0.1.
+
+### Primary comparisons (full view, cut 120 s, sample 1)
+
+| Method | Top-1 component (60 fault runs) | Top-3 component | False alarm (24 controls) |
+|---|---|---|---|
+| Rules (baseline) | 0.63 [0.51, 0.74] | 0.63 | 0.00 [0.00, 0.14] |
+| Statistical | 0.70 [0.57, 0.80] | 0.80 | 0.00 [0.00, 0.14] |
+| LLM Haiku 5.5 | 0.72 [0.59, 0.81] | 0.87 | 0.12 [0.04, 0.31] |
+| LLM Opus 5.5 | 0.92 [0.82, 0.96] | 1.00 | 0.33 [0.18, 0.53] |
+| Random | 0.17 | 0.45 | 0.92 |
+
+Exact McNemar against the rules, Holm over the 6 tests:
+
+| Family | Method | b / c | p (Holm) | Reject | Diff [95% CI] |
+|---|---|---|---|---|---|
+| Top-1 | Statistical | 4 / 0 | 0.50 | no | +0.067 [+0.017, +0.133] |
+| Top-1 | Haiku | 10 / 5 | 0.75 | no | +0.083 [-0.033, +0.217] |
+| Top-1 | Opus | 18 / 1 | 0.0005 | yes | +0.283 [+0.167, +0.417] |
+| False alarm | Statistical | 0 / 0 | 1.00 | no | 0 |
+| False alarm | Haiku | 0 / 3 | 0.75 | no | +0.125 [0.000, +0.250] |
+| False alarm | Opus | 0 / 8 | 0.039 | yes | +0.333 [+0.167, +0.542] |
+
+- Opus localises the root component more often than the rules (significant),
+  and raises more false alarms than the rules (significant). Statistical and
+  Haiku are ahead of the rules on top-1, but not significantly with 60 runs.
+- The tests have less power than planned (60 and 24 runs instead of 80 and 30,
+  D-192).
+
+### Descriptive
+
+- Per fault (top-1, 6 runs each):
+  - G09 (retriever empty index): missed by every method except Opus (2 of 6).
+  - G15 (gateway misconfiguration): only Opus finds it (6 of 6); 0 for every
+    other method.
+  - G11 (redis network loss): missed by the rules and statistical (0 of 6);
+    found by Haiku and Opus (6 of 6).
+- False alarms per control type: Opus 6 of 8 on the restart decoy (it blames
+  the restarted worker), 1 of 8 each on plain and load spike. Haiku 2 plain,
+  1 load spike, 0 restart. Rules and statistical 0 everywhere.
+- Haiku parse failures: 5 of 84 primary answers failed the strict parser and
+  count as wrong (D-191): 4 fault runs and 1 control. In the one checked
+  (r_e34a779ce074af51, G01), the first candidate was right but a later
+  candidate paired a component with fault type `none`. Opus had none.
+- App-only view (top-1 / false alarm): rules 0.50 / 0, statistical 0.60 / 0,
+  Haiku 0.68 / 0.04. Opus did not run on this view (D-191).
+- Evidence cuts (subset, 50 fault runs, 15 controls), Haiku full view top-1 at
+  15/30/60/120 s: 36/37/38/36 of 50; false alarms 4/2/2/1 of 15. On all 84
+  runs, rules 35/40/42/38 of 60 and statistical 38/38/39/42 of 60; statistical
+  false alarms fall from 9 of 24 at 15 s to 0 at 120 s.
+- Time to diagnosis (median, fault runs): rules and statistical 15.1 s, Haiku
+  17.6 s (subset).
+- Haiku run-to-run agreement (subset, samples 1 to 3): all three agree on 57 of
+  65 runs.
+- CPU steal: mean 0.01%, max 2% in any sample, so it does not explain the
+  results.
+
+### Cost
+
+- Opus batch, 84 calls: EUR 1.27. Haiku, 493 calls: EUR 0.43. No API errors.
+- Ledger after scoring: EUR 3.64 of the EUR 10 cap.
 
