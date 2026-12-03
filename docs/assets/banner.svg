@@ -44,12 +44,12 @@
 
   <g font-size="14" font-weight="600">
     <rect x="66" y="252" width="132" height="30" rx="15" fill="#222226" stroke="#3f3f46"/>
-    <text x="132" y="272" text-anchor="middle" fill="#d4d4d8">6 fault types</text>
+    <text x="132" y="272" text-anchor="middle" fill="#d4d4d8">10 containers</text>
     <rect x="210" y="252" width="160" height="30" rx="15" fill="#222226" stroke="#3f3f46"/>
-    <text x="290" y="272" text-anchor="middle" fill="#d4d4d8">92 held-out runs</text>
+    <text x="290" y="272" text-anchor="middle" fill="#d4d4d8">84 held-out runs</text>
     <rect x="382" y="252" width="150" height="30" rx="15" fill="#222226" stroke="#3f3f46"/>
     <text x="457" y="272" text-anchor="middle" fill="#d4d4d8">McNemar + Holm</text>
     <rect x="544" y="252" width="150" height="30" rx="15" fill="#ff5a36" fill-opacity="0.15" stroke="#ff5a36"/>
-    <text x="619" y="272" text-anchor="middle" fill="#ffb4a2">v0.1 · v0.2 in build</text>
+    <text x="619" y="272" text-anchor="middle" fill="#ffb4a2">v0.1 · v0.2 results</text>
   </g>
 </svg>

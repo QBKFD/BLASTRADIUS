@@ -1,12 +1,13 @@
-"""Charts and the README results block, built from results/test/results.json only.
+"""v0.1 charts and README results block, built from results/test/results.json only.
 
   uv run --group figures python -m blastradius.scripts.figures
   uv run python -m blastradius.scripts.figures --check     # README block only
 
 Writes docs/figures/*.png and replaces the text between the README markers
-`<!-- results:begin -->` and `<!-- results:end -->`. With --check nothing is written;
-the command fails if the README block differs from what results.json gives. No number
-in the charts or the block is typed by hand.
+`<!-- v01-results:begin -->` and `<!-- v01-results:end -->` (the v0.1 section; the
+full v0.1 tables are in results/test/results.md). v0.2: `figures_v02`. With
+--check nothing is written; the command fails if the README block differs from what
+results.json gives. No number in the charts or the block is typed by hand.
 """
 
 from __future__ import annotations
@@ -19,8 +20,8 @@ from pathlib import Path
 RESULTS = Path("results/test/results.json")
 FIG_DIR = Path("docs/figures")
 README = Path("README.md")
-BEGIN = "<!-- results:begin -->"
-END = "<!-- results:end -->"
+BEGIN = "<!-- v01-results:begin -->"
+END = "<!-- v01-results:end -->"
 
 # Fixed method order and labels. Colours: categorical slots 1 to 4 of the dataviz
 # reference palette (light mode), random in neutral grey.
@@ -97,10 +98,6 @@ def readme_block(d: dict) -> str:
         "",
         *_view_table(d, "full"),
         "",
-        "**App-only view (secondary)**",
-        "",
-        *_view_table(d, "app_only"),
-        "",
     ]
     p = d["main"]["primary"]
     out += [
@@ -118,38 +115,12 @@ def readme_block(d: dict) -> str:
             f"{t['diff']:+.3f} [{t['lo']:+.3f}, {t['hi']:+.3f}] | "
             f"{'yes' if t['reject'] else 'no'} |"
         )
-    out += [
-        "",
-        "**LLM calls and cost** (standard API, list prices read on "
-        f"{d['prices_read_on']}, EUR with the budget guard's margin)",
-        "",
-        "| Job (model/view/cut/sample) | Calls | Parse failures | Input tokens, mean "
-        "| Output tokens, mean | EUR total |",
-        "|---|---|---|---|---|---|",
-    ]
-    total = 0.0
-    calls = 0
-    for job, c in d["llm_costs"].items():
-        total += c["cost_eur_total"]
-        calls += c["calls"]
-        out.append(
-            f"| {job} | {c['calls']} | {c['parse_failures']} | "
-            f"{c['input_tokens_mean']:,.0f} | {c['output_tokens_mean']:,.0f} | "
-            f"{c['cost_eur_total']:.4f} |"
-        )
-    out.append(f"| **Test total** | **{calls}** | | | | **{total:.4f}** |")
-    a = d["agreement"]
-    out += [
-        "",
-        f"Haiku run-to-run agreement (subset, full view, 120 s, 3 samples): top-1 "
-        f"component equal in all 3 samples on {a['all_three_agree']} of {a['runs']} runs.",
-        END,
-    ]
+    out.append(END)
     return "\n".join(out)
 
 
-def replace_block(text: str, block: str) -> str:
-    i, j = text.index(BEGIN), text.index(END) + len(END)
+def replace_block(text: str, block: str, begin: str = BEGIN, end: str = END) -> str:
+    i, j = text.index(begin), text.index(end) + len(end)
     return text[:i] + block + text[j:]
 
 
