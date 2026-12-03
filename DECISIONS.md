@@ -2408,3 +2408,25 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
 - Cost estimate from the dev tuning (Haiku V2 mean 6,435 input tokens): Haiku 545
   calls about EUR 0.50; Opus 110 batch calls about EUR 2.5; total about EUR 3,
   project about EUR 5 of EUR 10.
+
+### D-192 v0.2 test set is the first 84 runs (blocks 1 to 6)
+- Owner, 2026-12-03, during the test recording, before any method ran on a v0.2
+  test run. The owner wanted results sooner than the full batch allowed and chose
+  to stop at a block boundary.
+- The runner was stopped on purpose at 20:31:32Z, after run 84's result line and
+  in the reset step of run 85, before anything was injected (TEST_COMPLETE-v02.md
+  in docs/archive/REPORTS.md). Run 85's folder holds only its injector log; it
+  was moved to `recordings/v02/test-aborted/` and is not part of the test set.
+- The test set is the 84 runs of seed 35001, blocks 1 to 6 of the `--plan test`
+  schedule: 6 runs per fault (G01, G03, G06, G07, G09, G10, G11, G12, G14, G15;
+  60 fault runs) and 8 per control type (plain, load spike, restart decoy; 24
+  controls). All 84 are ok and injection verified. Every block holds every
+  condition once, so the counts are equal per fault and per control type.
+- Runs 85 to 110 are not recorded and their seeds stay unused. No resume, no
+  further test runs.
+- D-191 applies unchanged, with these counts: the primary comparisons use 60
+  fault runs and 24 controls; the Haiku subset (5 per condition, 65 runs) is
+  drawn from these 84. The estimate becomes about 493 Haiku calls and 84 Opus
+  batch calls, about EUR 2.5 in total.
+- With 60 and 24 runs the tests have less power than planned (80 and 30); this
+  is stated with the results.

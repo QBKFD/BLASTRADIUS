@@ -16,6 +16,7 @@ Contents:
 - `TEST_COMPLETE.md`: Test set recording: stopped at the deadline, 92 of 140 runs
 - `MORNING_REPORT-v02.md`: v0.2 capacity, headroom and debug runs, 2026-12-02 (stopped at the dev gate)
 - `MORNING_REPORT-v02-dev.md`: v0.2 dev set and tuning, 2026-12-03 (stopped before the freeze)
+- `TEST_COMPLETE-v02.md`: v0.2 test set recording: stopped by the owner after 84 of 110 runs
 
 
 ## STAGE1.md: Stage 1 plan: toy system and observability
@@ -992,4 +993,50 @@ Whichever you choose, the freeze steps are ready: tests, freeze record, tag
 Branch v02 at ef3aa7b, v0.2 stack up and idle (10 containers), no runner
 process, lock free, no netem. Recordings: `recordings/v02/dev` (29 runs) plus
 the headroom and debug roots. No test data exists.
+
+
+## TEST_COMPLETE-v02.md: v0.2 test set recording: stopped by the owner after 84 of 110 runs
+
+
+The owner stopped the batch at the end of block 6, after 84 of the 110 planned
+runs, to get results sooner (D-192). No method ran on a test run before the stop
+and D-192 were written.
+
+### Batch
+
+- Code: tag `v0.2-freeze`, server checkout clean (D-190).
+- Label test, seed 35001, `--plan test`: 8 blocks of 13 conditions, plus one
+  extra control in each of blocks 1 to 6 (110 runs). Schedule in
+  `recordings/v02/test/.schedule/seed-35001.json` (on the server).
+- 20 rps (D-183), Coach backup pause on.
+
+### Result
+
+| | Each fault (10) | control_plain | control_load_spike | control_restart | Total |
+|---|---|---|---|---|---|
+| Recorded | 6 | 8 | 8 | 8 | 84 |
+| Planned | 8 | 10 | 10 | 10 | 110 |
+
+- 84 of 84 runs ok and injection verified. Every post-run check is clean (no
+  netem qdisc) and healthy, and no recovery window was cut short.
+- The 20 container restarts are the ones the conditions cause: G10 redis (6),
+  G14 worker (6), the restart decoy on the worker (8).
+- Reset failures: 0. Reruns: 0. Runs dropped: 0.
+- Coach backend: `coach-backend.service` and the backup timer were active in
+  all 84 post-run snapshots. Nothing Coach was touched.
+- Time range (incident times): 2026-12-03 09:54:43Z to 20:26:54Z.
+- Size on the server: 371 MB under `recordings/v02/test/`.
+
+### Stop
+
+- A watcher stopped the runner (SIGTERM) at 20:31:32Z, 5 s after run 85 started
+  its reset. Run 85's injector log shows only the reset start, so nothing was
+  injected. Its folder is in `recordings/v02/test-aborted/`.
+- Checked after the stop: lock free, no runner or load generator process,
+  Toxiproxy with no toxics, no netem qdisc in the redis namespace, fault modes
+  off in mock_llm and checker, no worker ballast, no stress-ng in the retriever,
+  the live config hashes of checker, retriever and gateway equal to the normal
+  files, all containers running and healthy (Jaeger restarted by run 85's reset
+  step, which finished on its own).
+- Runs 85 to 110 were not started; their seeds are unused.
 
