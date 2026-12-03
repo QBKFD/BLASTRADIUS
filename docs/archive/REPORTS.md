@@ -15,6 +15,7 @@ Contents:
 - `MORNING_REPORT-llm.md`: Morning report: branch llm-method, night run 2026-11-30 to 2026-12-01
 - `TEST_COMPLETE.md`: Test set recording: stopped at the deadline, 92 of 140 runs
 - `MORNING_REPORT-v02.md`: v0.2 capacity, headroom and debug runs, 2026-12-02 (stopped at the dev gate)
+- `MORNING_REPORT-v02-dev.md`: v0.2 dev set and tuning, 2026-12-03 (stopped before the freeze)
 
 
 ## STAGE1.md: Stage 1 plan: toy system and observability
@@ -914,3 +915,81 @@ presence.
 Branch v02, v0.2 stack up and idle (10 containers), no runner process, lock
 free, no netem anywhere. Recordings: `recordings/v02/headroom-30`,
 `headroom-20`, `debug` (debug label; no dev or test data exists).
+
+
+## MORNING_REPORT-v02-dev.md: v0.2 dev set and tuning, 2026-12-03
+
+Branch v02. The gate passed after D-185 (D-186); the dev set was recorded and
+both tuning procedures ran. **Stopped before the freeze**: D-187 condition 4
+(not at floor) fails. No freeze, no tag, no test runs. Nothing of the Coach
+backend was stopped, restarted or changed.
+
+### Result
+
+| D-187 condition | Result |
+|---|---|
+| 1 dev set 29 of 29 ok and verified, no qdisc left, Coach unchanged | yes |
+| 2 tuning finished, no item changing a method, evidence or recording | yes |
+| 3 not at ceiling (a method under 100% top-1 component) | yes: best 15 of 20 |
+| 4 not at floor (no fault missed by every method on all its dev runs) | **no**: G09 and G15 |
+| 5 LLM spend under EUR 3 | yes: EUR 1.94 |
+
+### Top-1 component on the 20 dev fault runs (full view, cut 120 s, selected settings)
+
+| Fault | Truth | Rules | Statistical | LLM V2 |
+|---|---|---|---|---|
+| G01 | mock_llm | 2 | 2 | 2 |
+| G03 | mock_llm | 2 | 2 | 2 |
+| G06 | retriever | 2 | 2 | 2 |
+| G07 | retriever | 2 | 2 | 2 |
+| G09 | retriever | **0** (checker) | **0** (none) | **0** (checker) |
+| G10 | redis | 2 | 2 | 2 |
+| G11 | redis | 0 (retriever) | 0 (retriever) | 1 |
+| G12 | checker | 2 | 2 | 2 |
+| G14 | worker | 0 (mock_llm) | 2 | 2 |
+| G15 | gateway | **0** (mock_llm) | **0** (checker) | **0** (checker) |
+| Total | | 12 | 14 | 15 |
+| False alarms (9 controls) | | 0 | 0 | 0 |
+
+Selected settings (D-188): rules `share_rise` 0.1, `block_shift` 0.05 (both
+views); statistical full `z_threshold` 2.5, `bin_s` 5, `share_sd_floor` 0.05,
+app-only `z_threshold` 2.5, `share_sd_floor` 0.05; LLM V2 (prompt sha256
+`b9c94c80...`). App-only: rules 10, statistical 12 of 20.
+
+G09 and G15 are the two conditions built to mislead: a silent retriever whose
+symptom is a drop in the checker's block share, and a gateway setting whose
+symptom is checker calls failing. All three methods blame the component where
+the symptom shows. The LLM had the right component in its top 3 on 3 of the 4
+runs. Each fault has only 2 dev runs.
+
+### Timeline (UTC)
+
+- 20:27 to 00:08: dev set, seed 30001, `--plan dev`, 20 rps: 29 runs, all ok
+  and verified, qdisc clean, Coach units unchanged. Expected restarts only (C2
+  worker restart decoy).
+- 00:10: dev recordings copied to this Mac read-only (sftp, 128 MB).
+- 00:12 to 01:16: D-167 tuning (2,916 rules and 135 statistical settings, 2
+  workers). 00:20 to 00:30: D-169 tuning (87 Haiku calls, EUR 0.068, no API
+  errors).
+
+### Needs the owner
+
+Condition 4 is your rule, so I stopped. Options:
+1. **Freeze as tuned and record the test set.** G09 and G15 stay as the hard
+   cases; a miss by every method is a result, and 2 dev runs per fault is
+   thin evidence of a floor. Recommended: the other 8 faults separate the
+   methods (12, 14 and 15 of 20), and condition 4 can be read on top 3, where
+   only G09 on one run is missed by the LLM.
+2. Drop G09 and G15 from the test schedule (8 faults, 64 fault runs, less
+   power; D-179 counts change).
+3. Change the faults or the evidence (new entry, debug runs, new dev set).
+
+Whichever you choose, the freeze steps are ready: tests, freeze record, tag
+`v0.2-freeze` with the prompt hash, `--plan test` at seed 35001.
+
+### Server state now
+
+Branch v02 at ef3aa7b, v0.2 stack up and idle (10 containers), no runner
+process, lock free, no netem. Recordings: `recordings/v02/dev` (29 runs) plus
+the headroom and debug roots. No test data exists.
+

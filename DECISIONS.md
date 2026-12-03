@@ -2296,3 +2296,35 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   owner chose for reports on 2026-12-02).
 - If any condition fails: stop after tuning and report the reason
   (MORNING_REPORT section of the same file).
+
+### D-188 v0.2 dev tuning result; stopped before the freeze (D-187 condition 4 fails)
+- 2026-12-03, after results (dev set seed 30001, 29 runs, 20:27 to 00:08 UTC;
+  D-167 and D-169 tuning on this Mac). Record only; no method, evidence or
+  recording change.
+- Dev set: 29 of 29 ok and verified, qdisc clean after every run, Coach units
+  unchanged in every run (2 runs per fault, 3 per control type).
+- **D-167 selections** (cut 120 s; results/tuning/v02-dev-30001.json):
+  - Rules, both views: v0.2 defaults with `share_rise` 0.1 and `block_shift`
+    0.05 (2 off default). Full view top-1 component 12 of 20, false alarms 0 of
+    9 (defaults 12 of 20, 1 of 9); app-only 10 of 20, 0 of 9. Leave-one-run-out
+    full 7 of 20.
+  - Statistical: full view `z_threshold` 2.5, `bin_s` 5, `share_sd_floor` 0.05
+    (3 off default): 14 of 20, 0 of 9 (defaults 12 of 20, 1 of 9); app-only
+    `z_threshold` 2.5, `share_sd_floor` 0.05: 12 of 20, 0 of 9.
+- **D-169 selection** (Haiku 5.5, full view, cut 120 s;
+  results/tuning/v02-llm-dev-30001.json): V2, top-1 component 15 of 20, false
+  alarms 0 of 9, parse failures 0, prompt sha256 (v0.2)
+  `b9c94c808db464b9e0aa1bc0f92be352022952383d715cd3702f6a8c33c24f74`. V1 9 of 20
+  (8 parse failures), V3 8 of 20 (7 parse failures); every parse failure is the
+  D-153 rule that a `none` component and a `none` fault type go together.
+  Cost EUR 0.068 for 87 calls; ledger EUR 1.9417 settled, nothing open.
+- **D-187 conditions**: 1 yes; 2 yes (no item that changes a method, the
+  evidence or the recording); 3 yes (no method at 100%); 5 yes (EUR 1.94);
+  **4 no**: G09 (retriever empty index) and G15 (gateway checker timeout
+  12 ms) are missed by all three methods on both dev runs, top-1 component,
+  full view. G09: rules checker, checker; statistical none, none; LLM checker,
+  checker. G15: rules mock_llm, mock_llm; statistical checker, checker; LLM
+  checker, checker. The LLM had the right component in its top 3 on 3 of these
+  4 runs (G09 one run, G15 both).
+- Per D-187: stopped after tuning. Not done: no freeze, no tag, no test runs.
+  Server idle, v0.2 stack up, lock free.
