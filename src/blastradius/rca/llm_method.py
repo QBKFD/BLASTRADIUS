@@ -125,6 +125,7 @@ def feature_legend(topology: Topology = V01) -> str:
 # each add one block to it.
 V1, V2, V3 = "v1", "v2", "v3"
 VARIANTS = (V1, V2, V3)
+V02_FROZEN_VARIANT = V2  # v0.2 freeze (D-188, D-190): the D-169 selection
 VARIANT_NAMES = {V1: "baseline", V2: "baseline + span trees", V3: "baseline + table"}
 TABLE_FEATURES = (
     "calls_rate",

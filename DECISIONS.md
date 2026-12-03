@@ -2328,3 +2328,45 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   4 runs (G09 one run, G15 both).
 - Per D-187: stopped after tuning. Not done: no freeze, no tag, no test runs.
   Server idle, v0.2 stack up, lock free.
+
+### D-189 Owner overrides the D-187 floor condition for G09 and G15
+- Owner, 2026-12-03, after the dev tuning results (D-188), before the freeze.
+- The D-187 floor condition fired on G09 (retriever empty index) and G15
+  (gateway checker timeout 12 ms). Both passed the D-182 visibility check (D-186)
+  and the LLM ranked the true component in its top 3 on 3 of their 4 dev runs:
+  the faults are visible but misleading, which is their design.
+- The owner overrides the floor condition for these two. No change to faults,
+  methods, evidence or schedule. Freeze and record the test set as D-187 says.
+
+### D-190 Freeze record (D-042) for v0.2; test runs enabled
+- 2026-12-03, after the dev results (D-188) and D-189, before any test run.
+- Method code: the commit tagged `v0.2-freeze`.
+- Rule baseline (both views): `rules.V02_FROZEN_RULE_PARAMS`, the v0.2 defaults
+  (`independent_output_rules` on, D-179) with `share_rise` 0.1 and
+  `block_shift` 0.05; others at default: served_ratio_max 0.2, throttle_rise 0.1,
+  latency_ratio 2.0, cpu_ratio 2.0, queue_rise 20.
+- Statistical method: `statistical.V02_FROZEN_STAT_PARAMS`: full view
+  z_threshold 2.5, bin_s 5, share_sd_floor 0.05, rel_sd_floor 0.05; app-only
+  view z_threshold 2.5, bin_s 10, share_sd_floor 0.05, rel_sd_floor 0.05; the
+  rest at `StatParams()` defaults.
+- LLM method: variant V2 (`llm_method.V02_FROZEN_VARIANT`), topology v0.2, both
+  views. Prompt sha256
+  `b9c94c808db464b9e0aa1bc0f92be352022952383d715cd3702f6a8c33c24f74`
+  (`prompt_sha256("v2", V02)`). Models `claude-haiku-5-5` (primary family) and
+  `claude-opus-5-5` (descriptive), effort low, max_tokens 8000, structured
+  output (D-154).
+- Random baseline: candidates from the v0.2 topology (D-179).
+- Evidence cut 120 s primary; 15, 30 and 60 s as planned (D-133).
+- `tests/unit/test_v02_freeze.py` checks the frozen settings against
+  `results/tuning/v02-dev-30001.json` and `results/tuning/v02-llm-dev-30001.json`
+  and the prompt hash.
+- Test set: label test, seed 35001 (D-176 range), `--plan test` (D-179: 8 runs
+  per fault, 10 per control type, 110 runs, resumable), 20 rps (D-183), G04 rate
+  11.4 rps (not scheduled), Coach backup pause on. The runner accepts `--label
+  test` only with a seed in 35000 to 39999 and only when `v0.2-freeze` is an
+  ancestor of HEAD with a clean tree; it holds the server lock for the batch.
+- The server's v0.2 image is the one built at ef3aa7b (dev set); no file the
+  services or the runner read has changed since (only the three frozen-setting
+  constants in `rca/`, docs and results), so no rebuild.
+- Scoring plan for the test set (primary family, subsets) is written in a later
+  entry before any method runs on a test run. Nothing is scored now.

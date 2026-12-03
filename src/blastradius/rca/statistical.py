@@ -70,6 +70,13 @@ class StatParams:
     count_sd_floor: float = 1.0  # queue gauges, messages (v0.2)
 
 
+# v0.2 freeze (D-188, D-190): the D-167 selection on the dev set, per view.
+V02_FROZEN_STAT_PARAMS = {
+    "full": StatParams(z_threshold=2.5, bin_s=5.0, share_sd_floor=0.05),
+    "app_only": StatParams(z_threshold=2.5, share_sd_floor=0.05),
+}
+
+
 def spec(feature: str) -> tuple[int, str, str] | None:
     if feature in SCORED:
         return SCORED[feature]

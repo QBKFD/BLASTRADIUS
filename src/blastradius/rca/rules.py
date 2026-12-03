@@ -23,7 +23,7 @@ The thresholds are untuned defaults (D-139). Nothing here was fitted to data.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from blastradius.rca.features import Evidence, baseline_window
 from blastradius.rca.recording import View
@@ -52,6 +52,8 @@ class RuleParams:
 
 
 V02_RULE_PARAMS = RuleParams(independent_output_rules=True)
+# v0.2 freeze (D-188, D-190): the D-167 selection on the dev set, both views.
+V02_FROZEN_RULE_PARAMS = replace(V02_RULE_PARAMS, share_rise=0.1, block_shift=0.05)
 BLOCK_KEY_ENDINGS = ("verdict=block", "decision=blocked")
 
 
