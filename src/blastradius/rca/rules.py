@@ -23,11 +23,11 @@ The thresholds are untuned defaults (D-139). Nothing here was fitted to data.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from blastradius.rca.features import Evidence, baseline_window
 from blastradius.rca.recording import View
-from blastradius.rca.topology import CALLEES, ENTRY
+from blastradius.rca.topology import V02, Topology
 from blastradius.rca.types import NO_FAULT, Candidate, Diagnosis
 
 
@@ -44,6 +44,22 @@ class RuleParams:
     cpu_ratio: float = 2.0
     cpu_min_pct: float = 50.0
     mem_frac: float = 0.9
+    # v0.2 (D-179): block share and queue depth are read on their own, not only
+    # when no error rule fired. Off in the frozen v0.1 defaults (D-171).
+    independent_output_rules: bool = False
+    block_shift: float = 0.02  # change in a block share (untuned default)
+    queue_rise: float = 20.0  # rise of a queue gauge, messages (untuned default)
+
+
+V02_RULE_PARAMS = RuleParams(independent_output_rules=True)
+# v0.2 freeze (D-188, D-190): the D-167 selection on the dev set, both views.
+V02_FROZEN_RULE_PARAMS = replace(V02_RULE_PARAMS, share_rise=0.1, block_shift=0.05)
+BLOCK_KEY_ENDINGS = ("verdict=block", "decision=blocked")
+
+
+def default_params(topology: Topology) -> RuleParams:
+    """Defaults per system: v0.1 keeps RuleParams() (D-171)."""
+    return V02_RULE_PARAMS if topology is V02 else RuleParams()
 
 
 def _rise(fb: dict, fw: dict, key: str) -> float | None:
@@ -96,6 +112,19 @@ def component_rules(fb: dict, fw: dict, p: RuleParams, has_server: bool) -> list
     )
     if shift >= p.share_rise and not fired:
         fired.append((4, "misconfiguration", shift))
+    elif p.independent_output_rules:
+        # v0.2: a change in a block share fires on its own (D-179).
+        block = max(
+            (
+                abs(fw[k] - fb[k])
+                for k in fw
+                if k.startswith(("attr:", "m_attr:")) and k.endswith(BLOCK_KEY_ENDINGS)
+                and k in fb
+            ),
+            default=0.0,
+        )  # fmt: skip
+        if block >= p.block_shift:
+            fired.append((4, "misconfiguration", block))
     # 5 latency, typed by container data
     lat = max(
         (r for r in (_ratio(fb, fw, "latency_p50"), _ratio(fb, fw, "m_latency_mean")) if r),
@@ -105,27 +134,52 @@ def component_rules(fb: dict, fw: dict, p: RuleParams, has_server: bool) -> list
     cpu_high = cpu_r is not None and cpu_r >= p.cpu_ratio and fw["d_cpu"] >= p.cpu_min_pct
     mem_high = fw.get("d_mem_frac", 0.0) >= p.mem_frac
     resource = "cpu_saturation" if cpu_high else "memory_saturation" if mem_high else None
+    queue = 0.0
+    if p.independent_output_rules:
+        # v0.2: a queue that grows is a slow or stuck consumer (D-179).
+        queue = max(
+            (fw[k] - fb.get(k, 0.0) for k in fw if k.startswith("m_gauge:worker_queue_pending")),
+            default=0.0,
+        )
     if lat >= p.latency_ratio:
         fired.append((5, resource or "added_latency", lat))
+    elif queue >= p.queue_rise:
+        fired.append((5, resource or "added_latency", queue / p.queue_rise))
     elif resource is not None:
         fired.append((6, resource, cpu_r if cpu_high else fw["d_mem_frac"]))
     return fired
 
 
-def diagnose(view: View, incident_time: float, params: RuleParams | None = None) -> Diagnosis:
-    p = params or RuleParams()
+def rule_features(view: View, incident_time: float, p: RuleParams) -> dict:
+    """Per component (baseline features, incident features, has server spans).
+    Depends on the windows only (baseline_s, gap_s), not on the thresholds, so the
+    tuning search computes it once per run."""
     ev = Evidence(view)
     b0, b1 = baseline_window(incident_time, p.baseline_s, p.gap_s, view.analysis_start)
-    fired: dict[str, list[tuple]] = {}
-    for c in (*CALLEES[ENTRY], ENTRY):
-        fb = ev.features(c, b0, b1)
-        fw = ev.features(c, incident_time, view.end)
-        fired[c] = component_rules(fb, fw, p, ev.has_server_spans[c])
-    leaves = [(prio, -s, c, t) for c in CALLEES[ENTRY] for prio, t, s in fired[c]]
-    if leaves:
-        ranked = sorted(leaves)
-    else:
-        ranked = sorted((prio, -s, ENTRY, t) for prio, t, s in fired[ENTRY])
+    return {
+        c: (ev.features(c, b0, b1), ev.features(c, incident_time, view.end),
+            ev.has_server_spans[c])
+        for c in view.topology.rule_order
+    }  # fmt: skip
+
+
+def diagnose(view: View, incident_time: float, params: RuleParams | None = None) -> Diagnosis:
+    p = params or default_params(view.topology)
+    return diagnose_from_features(rule_features(view, incident_time, p), p, view.topology)
+
+
+def diagnose_from_features(feats: dict, p: RuleParams, topo: Topology) -> Diagnosis:
+    fired: dict[str, list[tuple]] = {
+        c: component_rules(fb, fw, p, has_server) for c, (fb, fw, has_server) in feats.items()
+    }
+    # Blame the deepest components that fired: a component is ranked only if none
+    # of the components it calls (directly or not) fired. On v0.1 this is "callees
+    # first, the gateway only if no callee fired" (D-139).
+    roots = [
+        c for c in topo.rule_order
+        if fired[c] and not any(fired.get(d) for d in topo.descendants(c))
+    ]  # fmt: skip
+    ranked = sorted((prio, -s, c, t) for c in roots for prio, t, s in fired[c])
     candidates: list[Candidate] = []
     for *_, c, t in ranked:
         cand = Candidate(c, t)

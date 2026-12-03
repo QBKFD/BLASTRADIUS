@@ -1,0 +1,3103 @@
+{
+ "F1|app_only|120.0|llm_v1": "980b7c7143e3738d67992317f5a562cd3043025343ce1a8a61757816ab2aa657",
+ "F1|app_only|120.0|llm_v2": "84fd1e92336d5555f0a4be5b137afb04b2bd250882633a02d7003fe06d9ecbb1",
+ "F1|app_only|120.0|llm_v3": "e9a5a4f340e6cae197e8ff6c4a7122eaafd7dd97c12f2dfbf81b22572f035d63",
+ "F1|app_only|120.0|random": [
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F1|app_only|120.0|rules": [
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F1|app_only|120.0|statistical": [
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F1|app_only|15.0|llm_v1": "c190f0655fba63caffc64893e930476ba4c0cbc4a5140220f6a7240390481214",
+ "F1|app_only|15.0|llm_v2": "9633f9d8d44784af3cf5fdf8fef431d81c5be4264de35792949de4056b5c519e",
+ "F1|app_only|15.0|llm_v3": "0beb082be96513e0414344c7d6e8315e8556840efc3d132a4723b7b66c65863b",
+ "F1|app_only|15.0|random": [
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F1|app_only|15.0|rules": [
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F1|app_only|15.0|statistical": [
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F1|app_only|30.0|llm_v1": "14342d01ddfa0857d826037c85c51f6cba6f8a1bb49f08dba36e508415880662",
+ "F1|app_only|30.0|llm_v2": "5e7265fc7a2f67c55563731d1f609e73c46276b61df7c053785d836bc2f86395",
+ "F1|app_only|30.0|llm_v3": "fe751bccb4945252d749498ed20b0a3c23340844ba0268503cd4e62e67998513",
+ "F1|app_only|30.0|random": [
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F1|app_only|30.0|rules": [
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F1|app_only|30.0|statistical": [
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F1|app_only|60.0|llm_v1": "74c3bb42a7c2c3f690420ef74af72c22abf300484aa63122ee2c15600d8d7ff0",
+ "F1|app_only|60.0|llm_v2": "b2575707272e1194c2864086061ca62c33494ef52a53d48d134f1aa15292765a",
+ "F1|app_only|60.0|llm_v3": "7bfbb2af9748169e5909f385c123b3b497555ef232e22fed842e6182e58d6907",
+ "F1|app_only|60.0|random": [
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F1|app_only|60.0|rules": [
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F1|app_only|60.0|statistical": [
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F1|full|120.0|llm_v1": "563a34603626dff72dbc1bb781d0fae9bbeedc25fbf0eac04d56a400b48a8de3",
+ "F1|full|120.0|llm_v2": "c4763f44c608e9cf92c6d26a948e632685f3060ac4bfd5e831fb76bf305bdf61",
+ "F1|full|120.0|llm_v3": "a05ef21c49f6545a8555eedd7d5d257631b3970a295bc79c0b4f2bc804ed930c",
+ "F1|full|120.0|random": [
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F1|full|120.0|rules": [
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F1|full|120.0|statistical": [
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ]
+ ],
+ "F1|full|15.0|llm_v1": "8ff932fbd5d670e690f77cfa8bab349427f1368072dd7b9943cf3a774a88afa8",
+ "F1|full|15.0|llm_v2": "539481487efc52c91aa25ffee151f607371d601c9b1e70628d835d2d7afcef76",
+ "F1|full|15.0|llm_v3": "609f7e4179788dff8c6625c380c339bfa6f67f50e10f0a805b76d29bd7fb3598",
+ "F1|full|15.0|random": [
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F1|full|15.0|rules": [
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F1|full|15.0|statistical": [
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ]
+ ],
+ "F1|full|30.0|llm_v1": "fd66fa2509585e98e11fd692dd30f8c78105a6726ab3a65f78313425b98784ac",
+ "F1|full|30.0|llm_v2": "52768f190a03d145ec5d4ff2ba1dd50ef4e0220d68b0eb9149bd8e4ee848b305",
+ "F1|full|30.0|llm_v3": "e587aba60b584290c3c235d4e24c521944db64c3e098f8d1ddfc86302683e494",
+ "F1|full|30.0|random": [
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F1|full|30.0|rules": [
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F1|full|30.0|statistical": [
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ]
+ ],
+ "F1|full|60.0|llm_v1": "f79f117868d7f8af67744a658c5421f5aa36e6a113d6d657abbf9d5e90f6a09c",
+ "F1|full|60.0|llm_v2": "792a3e181578a95cc2d35cc9e10b10d70f0ac3cddd6a8426e5ca58b4df46b9ea",
+ "F1|full|60.0|llm_v3": "d97d60fbe29b1bd300dfc0e145b11807352ddd5ee93e528884733f0574069ae6",
+ "F1|full|60.0|random": [
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F1|full|60.0|rules": [
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F1|full|60.0|statistical": [
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ]
+ ],
+ "F2|app_only|120.0|llm_v1": "2580f25495b15c3a1ea25b07d8e4a360363d51c782832c7412df557ee1fa4f40",
+ "F2|app_only|120.0|llm_v2": "0dbced9843dd37a547bad06087e5f3c00bdeb4566545aff8cb969e76b40e043e",
+ "F2|app_only|120.0|llm_v3": "449b415d19c2cfc4dd040ec6184c4d2aee3847013338ec8ddde0171c95392396",
+ "F2|app_only|120.0|random": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "network_loss"
+  ],
+  [
+   "checker",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "unavailable"
+  ]
+ ],
+ "F2|app_only|120.0|rules": [
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F2|app_only|120.0|statistical": [
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F2|app_only|15.0|llm_v1": "44f43d37c8c17a5beba9f96a18d15f3382698457267724aee265d3d0c92008b9",
+ "F2|app_only|15.0|llm_v2": "4d323948296af1a2da78483f376ced7d23b3b140af72e9072f9b7871973dd710",
+ "F2|app_only|15.0|llm_v3": "57a0f431542ca20280c8e3a813cbe2276a32615c38296bc3ad137ca040eb75c5",
+ "F2|app_only|15.0|random": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "network_loss"
+  ],
+  [
+   "checker",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "unavailable"
+  ]
+ ],
+ "F2|app_only|15.0|rules": [
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F2|app_only|15.0|statistical": [
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F2|app_only|30.0|llm_v1": "c8932b39d0f6f1cba40ec271b904be7481f7cbc6e7f5bd7f9b829d194c90954b",
+ "F2|app_only|30.0|llm_v2": "cd05b02deca87bf9add216ea23a2bcf101182c565182ad5005a2d100e09f430e",
+ "F2|app_only|30.0|llm_v3": "81936fef1beef00463557ea4068bae6412a2bc7ab5f7efc1d0bc909deffc95b1",
+ "F2|app_only|30.0|random": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "network_loss"
+  ],
+  [
+   "checker",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "unavailable"
+  ]
+ ],
+ "F2|app_only|30.0|rules": [
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F2|app_only|30.0|statistical": [
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F2|app_only|60.0|llm_v1": "5abaed8b9d32831223fed5b0838bea061dd11f15c9c9e0b88b01e98e3fc29f28",
+ "F2|app_only|60.0|llm_v2": "b19c1011dbcb888c643fb42b0021cde7567a08e8221b8fa474fc7aaeb94853ed",
+ "F2|app_only|60.0|llm_v3": "c1a170b0ecdeb06bffb2353eeb66a9c7686f9ec4b02a7245d7637be33180153d",
+ "F2|app_only|60.0|random": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "network_loss"
+  ],
+  [
+   "checker",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "unavailable"
+  ]
+ ],
+ "F2|app_only|60.0|rules": [
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F2|app_only|60.0|statistical": [
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F2|full|120.0|llm_v1": "8563b83a8dab3be27dbd7357393a3dd50c2c8bda6159889d82a0a2083326e1c1",
+ "F2|full|120.0|llm_v2": "b27dab1d0c9f69dcdcec316235718cd7f3cc684b5445369741f5090170bae24e",
+ "F2|full|120.0|llm_v3": "6804b7499d3ede7d3d82be21ddf1e7a164dfee3b7ff661fed13fd6eb7e50dfba",
+ "F2|full|120.0|random": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "network_loss"
+  ],
+  [
+   "checker",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "unavailable"
+  ]
+ ],
+ "F2|full|120.0|rules": [
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F2|full|120.0|statistical": [
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "F2|full|15.0|llm_v1": "95c7118762c7ded7ab98a64a614ad238b1b7c6fd63c9c2f0e3f89f8b5e19fc73",
+ "F2|full|15.0|llm_v2": "83da93e7f5186172175473b19437c13c1fcc829c709d0ea3684fcc83df33c17c",
+ "F2|full|15.0|llm_v3": "2b9e6cb4d30580a5f8f8c9ec208379d558186cf3b1db9a9381c8b9dbc1402dab",
+ "F2|full|15.0|random": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "network_loss"
+  ],
+  [
+   "checker",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "unavailable"
+  ]
+ ],
+ "F2|full|15.0|rules": [
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F2|full|15.0|statistical": [
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "F2|full|30.0|llm_v1": "f4283a018d8532a209717ef23473f251a0a101867ed032bbebdcf7bc8ea7e0b7",
+ "F2|full|30.0|llm_v2": "f635e4b078ad8ccd3d34c2bd9282bbb0655440ace428ed1beb640a00b6690fab",
+ "F2|full|30.0|llm_v3": "f7e12bb6f422e016173f44d8d01c2eb968199104897a05f39dae0c72b24ad614",
+ "F2|full|30.0|random": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "network_loss"
+  ],
+  [
+   "checker",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "unavailable"
+  ]
+ ],
+ "F2|full|30.0|rules": [
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F2|full|30.0|statistical": [
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F2|full|60.0|llm_v1": "10946ff91dffb76548a303b63362795f37e667cc95d11fba854033e51733dc92",
+ "F2|full|60.0|llm_v2": "5bf83de66a34871d6676a6c4e943f8c05b564fef930eb3d7c9858c16fb14589f",
+ "F2|full|60.0|llm_v3": "65930fa45b1fd99bbfd977b243088c4546afae325e110e54e1331b9a06c9442b",
+ "F2|full|60.0|random": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "network_loss"
+  ],
+  [
+   "checker",
+   "memory_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "unavailable"
+  ]
+ ],
+ "F2|full|60.0|rules": [
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F2|full|60.0|statistical": [
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "F3|app_only|120.0|llm_v1": "4c726431e86188c0834dfc19d7c21f0e0bc6b27bbb1d3a6d7b1e6dba2bec1d70",
+ "F3|app_only|120.0|llm_v2": "69d2884dcf7739c3adfc3e126adaaa7e53b49d237a63e6cbdab0d3ed399a377a",
+ "F3|app_only|120.0|llm_v3": "b53f87ad307893934b4913e595c067e4ceb1bdf9c1e7c415833aadc56464075c",
+ "F3|app_only|120.0|random": [
+  [
+   "checker",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F3|app_only|120.0|rules": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ]
+ ],
+ "F3|app_only|120.0|statistical": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ]
+ ],
+ "F3|app_only|15.0|llm_v1": "222bd09be3f836343908915b6584660cc578cc28c8578d85d8ee20fc629b9599",
+ "F3|app_only|15.0|llm_v2": "a55206f116c537756d22585d2f0661184cfc4407cf615857312e411c5db9f8fa",
+ "F3|app_only|15.0|llm_v3": "5ac4897ced3abf3520d7cfd3af59c6f5d0b97279af6501d836fe5bdc82c09fc2",
+ "F3|app_only|15.0|random": [
+  [
+   "checker",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F3|app_only|15.0|rules": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ]
+ ],
+ "F3|app_only|15.0|statistical": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F3|app_only|30.0|llm_v1": "669e537fb2ccd53d66ccc354004cf01945f5a2a39f8d5943fc33cf0483db6c53",
+ "F3|app_only|30.0|llm_v2": "c199d483cc60d827c72b066a17c43ce1c87d7e75a9221c1248eff3660cb89aed",
+ "F3|app_only|30.0|llm_v3": "0ec0e409b81bea6f2af0ffaf547eeaa0dec3a83521bf8c99f3197c2d0c80a141",
+ "F3|app_only|30.0|random": [
+  [
+   "checker",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F3|app_only|30.0|rules": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ]
+ ],
+ "F3|app_only|30.0|statistical": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ]
+ ],
+ "F3|app_only|60.0|llm_v1": "cb7ee4d05a680a6a57f436e109a2e1762355ff54464392bfe4c84ddfc5774fcc",
+ "F3|app_only|60.0|llm_v2": "b68421e5325f90c01d49c45ca5a0957aac90e9c36348756c4ac9a96bb9f4ddd7",
+ "F3|app_only|60.0|llm_v3": "fc03daa303b0f889a725237256a12751650dcc28afe5833932c26a7c3826ed24",
+ "F3|app_only|60.0|random": [
+  [
+   "checker",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F3|app_only|60.0|rules": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ]
+ ],
+ "F3|app_only|60.0|statistical": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ]
+ ],
+ "F3|full|120.0|llm_v1": "0c9959d927c9a7ac7c0bf5a0731bc272dcab19f148e014b2e05b1a643866b291",
+ "F3|full|120.0|llm_v2": "fe6478ec67a971d6694f04c4e1433a380cd5dfef387acacd790bda8c3e383f94",
+ "F3|full|120.0|llm_v3": "5a5aa596dbace091c154c99b57b66bbba1b4b39836b52f56953723cf26a684e0",
+ "F3|full|120.0|random": [
+  [
+   "checker",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F3|full|120.0|rules": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ]
+ ],
+ "F3|full|120.0|statistical": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ]
+ ],
+ "F3|full|15.0|llm_v1": "5ee006247e24aa7efa1ad84c9c77dc230cc151885d07fc84e88e2170abf4f88e",
+ "F3|full|15.0|llm_v2": "60ba5c3799a8eece7929efa52d94c0b278598f735706699a454c001f5c0ea370",
+ "F3|full|15.0|llm_v3": "96d43202f72765f40f20b2f3463fe0be682ce870f33984ec00afe504ce25e2af",
+ "F3|full|15.0|random": [
+  [
+   "checker",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F3|full|15.0|rules": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ]
+ ],
+ "F3|full|15.0|statistical": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F3|full|30.0|llm_v1": "d54ad924a743a3dd570edd2baf5b601c985e57ca651dbcdc1e9189423474ab3b",
+ "F3|full|30.0|llm_v2": "e8e134a707f039fc6b5846a11dffdafe70bc29d6bb1064654e25e5e87e3bc836",
+ "F3|full|30.0|llm_v3": "9cccea572941c5cadb8139f03410fe13ed67d10b8db9a94102093f52f4148b73",
+ "F3|full|30.0|random": [
+  [
+   "checker",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F3|full|30.0|rules": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ]
+ ],
+ "F3|full|30.0|statistical": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ]
+ ],
+ "F3|full|60.0|llm_v1": "274c87b51c371f722945940a5f32c8439abe871e4a1a1e4d5d805fd5ec0897e5",
+ "F3|full|60.0|llm_v2": "b9ffe3995abfb1635512cfa386b3c35f6b77ac5b8ce60b86108b012cd16c6a78",
+ "F3|full|60.0|llm_v3": "ea72c38d58899a346f50ce5805aafca087a691f1eaa087288c0b5e6d40a7a108",
+ "F3|full|60.0|random": [
+  [
+   "checker",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F3|full|60.0|rules": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ]
+ ],
+ "F3|full|60.0|statistical": [
+  [
+   "mock_llm",
+   "rate_limited"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ]
+ ],
+ "F4|app_only|120.0|llm_v1": "d947372ddfc1a5ae0da4f075f0737989cb56ec8a9456832f9a2e54891d03bd04",
+ "F4|app_only|120.0|llm_v2": "9ea07b1bb51aab7730443aeb4c5d3c418594d2f14f43d2278274bd3f3aa12f92",
+ "F4|app_only|120.0|llm_v3": "b3d3c62fe14f7008d00b6eb278e84abc8fb4d350ae72f861c7d114bc71a1d61c",
+ "F4|app_only|120.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F4|app_only|120.0|rules": [
+  [
+   "checker",
+   "added_latency"
+  ]
+ ],
+ "F4|app_only|120.0|statistical": [
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F4|app_only|15.0|llm_v1": "70086d5030065f399636ee228a47777571094ef407af500022d472d11c4b9692",
+ "F4|app_only|15.0|llm_v2": "c4e5487c60d36618f7a28f942e2aea6443195be6af019620df79802c65208ce0",
+ "F4|app_only|15.0|llm_v3": "22ab279dd11b012d7d1f95732fbdcc983ddef9bd33ca7c25e20fc173752751ef",
+ "F4|app_only|15.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F4|app_only|15.0|rules": [
+  [
+   "checker",
+   "added_latency"
+  ]
+ ],
+ "F4|app_only|15.0|statistical": [
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F4|app_only|30.0|llm_v1": "f23c7fcb3d9eb2790d2d057a36304ff8b31b6324bb7dcf73a33a612ca929f66e",
+ "F4|app_only|30.0|llm_v2": "ebb2390a04aa346a398e96532fc24e5158b2dc36b581708532cdc71c52860dcc",
+ "F4|app_only|30.0|llm_v3": "39ce9b419afc0371405cd7bd688f9a46db46962885872fab15a4c5c37325604c",
+ "F4|app_only|30.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F4|app_only|30.0|rules": [
+  [
+   "checker",
+   "added_latency"
+  ]
+ ],
+ "F4|app_only|30.0|statistical": [
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F4|app_only|60.0|llm_v1": "99142583f33ba9e45619037502ef8127dd29d6a4c1473680a27fa6cbbafba614",
+ "F4|app_only|60.0|llm_v2": "64b97ceaae30190cdf894945c82fdba17b73db41862f0bfa045b3ffc3101751e",
+ "F4|app_only|60.0|llm_v3": "cf1eb29c04e8c70be204b1459d2e3f14985072bf512dea68f4edd22d73d134dd",
+ "F4|app_only|60.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F4|app_only|60.0|rules": [
+  [
+   "checker",
+   "added_latency"
+  ]
+ ],
+ "F4|app_only|60.0|statistical": [
+  [
+   "checker",
+   "added_latency"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F4|full|120.0|llm_v1": "d8869b06bc61005fc92031f02e2e097aebf62da7e4f54fb62c51dbc05becfea3",
+ "F4|full|120.0|llm_v2": "9cbbb8b7331c79a2a9939577d54ed35765bd615684b669ddccaa239594215529",
+ "F4|full|120.0|llm_v3": "fe94bd6affc6ff5463b1378986fe99ddf8c67b5f419987e8a415b84b16d04077",
+ "F4|full|120.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F4|full|120.0|rules": [
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F4|full|120.0|statistical": [
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ]
+ ],
+ "F4|full|15.0|llm_v1": "caee008d7abf3f7b8a93646d67fc8aff2387c1f21c410d67eccf67530f9fb308",
+ "F4|full|15.0|llm_v2": "dc040ddc9fa37ee13780affc3d9140ca518089e326e2bded39e7cb21ae6cf099",
+ "F4|full|15.0|llm_v3": "5a588eb09a3bfff8fbb177d7da13a3c251a629a598377fec79e43e9de444a17d",
+ "F4|full|15.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F4|full|15.0|rules": [
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F4|full|15.0|statistical": [
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F4|full|30.0|llm_v1": "16647ac4e30db586f599421534c8c21dff1f90973b26a5595a0ad9b1f427668b",
+ "F4|full|30.0|llm_v2": "b9ab4fbc24bec592f282e4e6aef6f696efc6f56d24e4c0ff8821e3d25f926abf",
+ "F4|full|30.0|llm_v3": "94544a85a123ecb4867abc97de9024d55f62238b614f12aa3b3caedce18e9a21",
+ "F4|full|30.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F4|full|30.0|rules": [
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F4|full|30.0|statistical": [
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F4|full|60.0|llm_v1": "d48ba03480bd07316f655b7bb37db95eb8fed4233fec83eea0591eab5e36bbe4",
+ "F4|full|60.0|llm_v2": "68e85f3ecc398a364917e06b57630890ac345e420d2b9a1e7f3d0eded21f4e9e",
+ "F4|full|60.0|llm_v3": "fb9a89407b1c2b883a0cb44f43fc069bb3c628233ce716a2ec755cad4bc0a10e",
+ "F4|full|60.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "rate_limited"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F4|full|60.0|rules": [
+  [
+   "checker",
+   "cpu_saturation"
+  ]
+ ],
+ "F4|full|60.0|statistical": [
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ]
+ ],
+ "F5|app_only|120.0|llm_v1": "392463224fc562b6d3dcb88a734e050d96368924f5f79c81b8fd09dbd708d1b9",
+ "F5|app_only|120.0|llm_v2": "1db8c2da612b294de8650928bb5f6048fd921e7d8692eec69c993324842e5838",
+ "F5|app_only|120.0|llm_v3": "777b03a6d8320ac4b432a72f92af7e5d6b2cb35a2b0a6daa818f3bfc0d80c077",
+ "F5|app_only|120.0|random": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "memory_saturation"
+  ]
+ ],
+ "F5|app_only|120.0|rules": [
+  [
+   "checker",
+   "unavailable"
+  ]
+ ],
+ "F5|app_only|120.0|statistical": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F5|app_only|15.0|llm_v1": "d5ff26bd1a371f70c0a5ba98e70948424acc7eebb750383ddc488f0fecc473e3",
+ "F5|app_only|15.0|llm_v2": "f3409cac6937877a5ae7242b7b16ed603539736313c6eb693fb903a8f454caf2",
+ "F5|app_only|15.0|llm_v3": "251eb31689ae8ada92e29c54e540a14778416c61b571d1d56fa0f96d1ff56bbe",
+ "F5|app_only|15.0|random": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "memory_saturation"
+  ]
+ ],
+ "F5|app_only|15.0|rules": [
+  [
+   "checker",
+   "unavailable"
+  ]
+ ],
+ "F5|app_only|15.0|statistical": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F5|app_only|30.0|llm_v1": "40ef668a6f900ce22684c14505cc520a30cb5a0afc5ff1ad722d40c22c0fbf3f",
+ "F5|app_only|30.0|llm_v2": "931054f85b0766b37d5f7413bc65d4c1c9f4a703bf3c994ec6caa6c2e9bf9c86",
+ "F5|app_only|30.0|llm_v3": "41480023185d9cb913c3c259e3596e49afdf875a63d04ba30ab3309cc1c7e2c8",
+ "F5|app_only|30.0|random": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "memory_saturation"
+  ]
+ ],
+ "F5|app_only|30.0|rules": [
+  [
+   "checker",
+   "unavailable"
+  ]
+ ],
+ "F5|app_only|30.0|statistical": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F5|app_only|60.0|llm_v1": "26d62a15da8eccebd766b2632fe60cfd0dc591a77a71db25331c36d4d8b87b02",
+ "F5|app_only|60.0|llm_v2": "6c5832a8b604e441f6ff9106fbe48f16e118729d19a2f58db35f657f6b989165",
+ "F5|app_only|60.0|llm_v3": "46521c15add56ad52eaf06a47028a693e6d6f010c21b15a52182a8b371d85ef1",
+ "F5|app_only|60.0|random": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "memory_saturation"
+  ]
+ ],
+ "F5|app_only|60.0|rules": [
+  [
+   "checker",
+   "unavailable"
+  ]
+ ],
+ "F5|app_only|60.0|statistical": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "F5|full|120.0|llm_v1": "21023f41c2963731b31d46899cf8c90d410edef24de92cbe9a7e343eb4adb974",
+ "F5|full|120.0|llm_v2": "4c7b9130c31743b5304721de26d876c2fb876d3055946dc52478378e9c333a42",
+ "F5|full|120.0|llm_v3": "491518b5bcfac4b06d0252bf9ea57621a53919ea0360198f0c0d610c030a1289",
+ "F5|full|120.0|random": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "memory_saturation"
+  ]
+ ],
+ "F5|full|120.0|rules": [
+  [
+   "checker",
+   "unavailable"
+  ]
+ ],
+ "F5|full|120.0|statistical": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "F5|full|15.0|llm_v1": "b315f6de339cbcd2dad862e96756f1d771195988ce0f1269b48bf16c04070434",
+ "F5|full|15.0|llm_v2": "76e8a5f4636b469aced1d8e0b1bd4f7b178bd46f3c1b44e2320ef752c31ba290",
+ "F5|full|15.0|llm_v3": "3d5c78cbcf7b30c97837c9c82c92576dca93fd30d642161bb895190a99303302",
+ "F5|full|15.0|random": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "memory_saturation"
+  ]
+ ],
+ "F5|full|15.0|rules": [
+  [
+   "checker",
+   "unavailable"
+  ]
+ ],
+ "F5|full|15.0|statistical": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ]
+ ],
+ "F5|full|30.0|llm_v1": "575cfe3e3c841424f41d7b5029a3d73b859769c81165f97072fec498fceb6af1",
+ "F5|full|30.0|llm_v2": "e8f749fa20f5f39a4cb9e64398723189f933d4d2058d307f2a5efdcf24dc6eb9",
+ "F5|full|30.0|llm_v3": "e3603fac15747316b24b20c0bd39736a17563b3c5b02048008f23f41240380a4",
+ "F5|full|30.0|random": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "memory_saturation"
+  ]
+ ],
+ "F5|full|30.0|rules": [
+  [
+   "checker",
+   "unavailable"
+  ]
+ ],
+ "F5|full|30.0|statistical": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "memory_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ]
+ ],
+ "F5|full|60.0|llm_v1": "2f36722a48f07c7dd6f8ff20f4d529e7cbedd825c049c39754db68a4d244fca1",
+ "F5|full|60.0|llm_v2": "9b0d77796a620482350f9ebd053fef93ad1a6584307a2ef04998c0cc4746770c",
+ "F5|full|60.0|llm_v3": "0be9843e452f9bd3711a17f76bd118e45c50f8898830f4162f377643691240dc",
+ "F5|full|60.0|random": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "memory_saturation"
+  ]
+ ],
+ "F5|full|60.0|rules": [
+  [
+   "checker",
+   "unavailable"
+  ]
+ ],
+ "F5|full|60.0|statistical": [
+  [
+   "checker",
+   "unavailable"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "F6|app_only|120.0|llm_v1": "16587717056ccc797ae1a4f1ce833ec906b1197559301549c0272d2b210dc191",
+ "F6|app_only|120.0|llm_v2": "553d536acd0b6149fd85a5d6c741cab43e7a6c23e9258e0a126179b0e5604444",
+ "F6|app_only|120.0|llm_v3": "0f857f31bb99a6b9c3c8b71c11ace11ffec68802b5736a16899274291cd9466c",
+ "F6|app_only|120.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ]
+ ],
+ "F6|app_only|120.0|rules": [
+  [
+   "checker",
+   "misconfiguration"
+  ]
+ ],
+ "F6|app_only|120.0|statistical": [
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F6|app_only|15.0|llm_v1": "61eeffbc9e777a04006fd75b2ade924d15b20bf8ecbde9156e624a66f07f1516",
+ "F6|app_only|15.0|llm_v2": "4b6213fa73b18f75503d5b6ba91d1c17b3a9a8f995b3bd82e39b2d727527c76d",
+ "F6|app_only|15.0|llm_v3": "19ea1eb82af3546752940ff15ef805ee96d79371f564baf8881bb6bf6d67e174",
+ "F6|app_only|15.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ]
+ ],
+ "F6|app_only|15.0|rules": [
+  [
+   "checker",
+   "misconfiguration"
+  ]
+ ],
+ "F6|app_only|15.0|statistical": [
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F6|app_only|30.0|llm_v1": "c835c05c2250de9d64b7b04ac33c0b8148eb453693a03e434f5d7840589f0784",
+ "F6|app_only|30.0|llm_v2": "dd6f73eaa99892d3f30a41eeb045023c09df6ec9447d56d9ea76be1c36cfbd75",
+ "F6|app_only|30.0|llm_v3": "00e8cbac86cfa29d3e0eab2805ecd0c87973055d3c737b839c896bcd02f6e713",
+ "F6|app_only|30.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ]
+ ],
+ "F6|app_only|30.0|rules": [
+  [
+   "checker",
+   "misconfiguration"
+  ]
+ ],
+ "F6|app_only|30.0|statistical": [
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F6|app_only|60.0|llm_v1": "0503b4f5d0d88db6897f44aa99d6504c3b79f910ad423ac767ced33f6d92181c",
+ "F6|app_only|60.0|llm_v2": "e392711ca9192f58db26173abe41b103a2f5e11e4e2c95465fcf499c690252ff",
+ "F6|app_only|60.0|llm_v3": "276211a37a26367f03f3aa03dc47ba20c2c69c77333cedc1f6741826ea1be3fd",
+ "F6|app_only|60.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ]
+ ],
+ "F6|app_only|60.0|rules": [
+  [
+   "checker",
+   "misconfiguration"
+  ]
+ ],
+ "F6|app_only|60.0|statistical": [
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ]
+ ],
+ "F6|full|120.0|llm_v1": "03ea5a05238cf29e7185591460a463ca811ce866f36bbb7269f697ef0636b24d",
+ "F6|full|120.0|llm_v2": "a7fa57ab2f0b2ac5fa92a96e956c341293e8844370bf7c5655c621c7a7c2c7b1",
+ "F6|full|120.0|llm_v3": "4cba4ed1df4d50729564e3169750cd129e704d0a0552adbacb5f3bcc6d595175",
+ "F6|full|120.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ]
+ ],
+ "F6|full|120.0|rules": [
+  [
+   "checker",
+   "misconfiguration"
+  ]
+ ],
+ "F6|full|120.0|statistical": [
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "F6|full|15.0|llm_v1": "82d88050947ff344d2ee8b3035b1320fa5812233f25f7b6619db338fa0f14400",
+ "F6|full|15.0|llm_v2": "66b26ade5d7a901bc80ee165d9756eab7786ce81bce0f6c9ff836a856bf2cd5d",
+ "F6|full|15.0|llm_v3": "dd2fea5153dfaea3f28f77d672f8caea04e0344f9c6bcce9be459912f1ef5a56",
+ "F6|full|15.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ]
+ ],
+ "F6|full|15.0|rules": [
+  [
+   "checker",
+   "misconfiguration"
+  ]
+ ],
+ "F6|full|15.0|statistical": [
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "F6|full|30.0|llm_v1": "a95e3a607e7af948011247c045964cde9344f12a07b56505ed765c27ef396da0",
+ "F6|full|30.0|llm_v2": "1389b157d00c550c30fe36afbf6982dd704604a8c1b56e6952770c01265dec78",
+ "F6|full|30.0|llm_v3": "eb296e583d8d58728bbd39b605139b317803751c822c0aed598a4592fc07d37d",
+ "F6|full|30.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ]
+ ],
+ "F6|full|30.0|rules": [
+  [
+   "checker",
+   "misconfiguration"
+  ]
+ ],
+ "F6|full|30.0|statistical": [
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "F6|full|60.0|llm_v1": "fd6f8a832fff3e868607fae6514faf1273d9731efe8dcd117c4dc0bfba3f9ff0",
+ "F6|full|60.0|llm_v2": "cee2541c9fcd4e585bdf68a00f93fdbfd02b9ce0a3b794aa824c75ef00a6ed77",
+ "F6|full|60.0|llm_v3": "f50a3543841ca90f791cf48ecc0bdccee48e18e2be7d55e65f0d7f6193710a50",
+ "F6|full|60.0|random": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "gateway",
+   "network_loss"
+  ]
+ ],
+ "F6|full|60.0|rules": [
+  [
+   "checker",
+   "misconfiguration"
+  ]
+ ],
+ "F6|full|60.0|statistical": [
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "gateway",
+   "misconfiguration"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ],
+  [
+   "mock_llm",
+   "unavailable"
+  ]
+ ],
+ "none|app_only|120.0|llm_v1": "86d3cc7354eb1782c8571673537ff6e7f8bbad2eeef37e833cd265cca236a8e5",
+ "none|app_only|120.0|llm_v2": "65ded929fa63bea98018b390965047e51d237f57a551d938721b1964439bc02b",
+ "none|app_only|120.0|llm_v3": "c39431320ccc334aa42ab429de6d3d6dc7fd531a21734ae52638654f887d3eb8",
+ "none|app_only|120.0|random": [
+  [
+   "gateway",
+   "unavailable"
+  ],
+  [
+   "checker",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|app_only|120.0|rules": [
+  [
+   "none",
+   "none"
+  ]
+ ],
+ "none|app_only|120.0|statistical": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|app_only|15.0|llm_v1": "c00a10c694604c08d2bc7d463a07bb05eb65da1baa553bdeed100f3ba38889cb",
+ "none|app_only|15.0|llm_v2": "c026fca901c56c1e73c97388a672eae1005e3043d52c842f1b6b7d103747d85a",
+ "none|app_only|15.0|llm_v3": "b4cf70759ae90bc86536a986bebdaf58c6c48f699ba548932301c0fb338f6e9e",
+ "none|app_only|15.0|random": [
+  [
+   "gateway",
+   "unavailable"
+  ],
+  [
+   "checker",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|app_only|15.0|rules": [
+  [
+   "none",
+   "none"
+  ]
+ ],
+ "none|app_only|15.0|statistical": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|app_only|30.0|llm_v1": "c89faf0eed387a8036c569b4942e8fea7e0ec5110bd78bf0eecd913919492569",
+ "none|app_only|30.0|llm_v2": "9c7cea01c018752fab519de678fcaaf5c8281803963dc0e3b5e2d0ac46de028f",
+ "none|app_only|30.0|llm_v3": "498de97ebff6d2622b75d2943c7ab4e06ed95bff4a4cd98b01547b0a1f59f05f",
+ "none|app_only|30.0|random": [
+  [
+   "gateway",
+   "unavailable"
+  ],
+  [
+   "checker",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|app_only|30.0|rules": [
+  [
+   "none",
+   "none"
+  ]
+ ],
+ "none|app_only|30.0|statistical": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|app_only|60.0|llm_v1": "45d2ded7ee9c240d45075f71f3c6edb8ce1946982535aceb07ecead059c02549",
+ "none|app_only|60.0|llm_v2": "41e178be402b271947e0f17df4b326389c20efbed7b8c94a5c4d9b6eda7ba444",
+ "none|app_only|60.0|llm_v3": "d772e6dec15ba4cd5318d944332f7a34e908367f22ec1bdb8c9203652b8acef6",
+ "none|app_only|60.0|random": [
+  [
+   "gateway",
+   "unavailable"
+  ],
+  [
+   "checker",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|app_only|60.0|rules": [
+  [
+   "none",
+   "none"
+  ]
+ ],
+ "none|app_only|60.0|statistical": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "added_latency"
+  ]
+ ],
+ "none|full|120.0|llm_v1": "ebf996b645af4fafb73c90cf7348d31d5bf94aaa88d89f3251ca6fe676c83ae7",
+ "none|full|120.0|llm_v2": "d8bdc757596dc6230e5ce3a733f86e45d525f6840dba86171d6f1db505b7a40e",
+ "none|full|120.0|llm_v3": "8e2eba0e000a7efcdbdad3848ed2ef40300852a76eac75c884b0df8ca98365ce",
+ "none|full|120.0|random": [
+  [
+   "gateway",
+   "unavailable"
+  ],
+  [
+   "checker",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|full|120.0|rules": [
+  [
+   "none",
+   "none"
+  ]
+ ],
+ "none|full|120.0|statistical": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "checker",
+   "cpu_saturation"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ]
+ ],
+ "none|full|15.0|llm_v1": "d4ce37694412d6eecc4e22b97b9503a5912572f4687b63f321e89db3e60fcd01",
+ "none|full|15.0|llm_v2": "af8b452c05725d10274e13fb6ee5a9c3098ea2798f14d4dc2f913b75ec65ea55",
+ "none|full|15.0|llm_v3": "7091afdf8504dcc110e85f38584e7d8dfaebc7089de4ab2339d26d0d60b31a71",
+ "none|full|15.0|random": [
+  [
+   "gateway",
+   "unavailable"
+  ],
+  [
+   "checker",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|full|15.0|rules": [
+  [
+   "none",
+   "none"
+  ]
+ ],
+ "none|full|15.0|statistical": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ]
+ ],
+ "none|full|30.0|llm_v1": "510e99bea12ef0b86cb2a8cd72a472b33833ee56bddcdf4895d45a4bb2335205",
+ "none|full|30.0|llm_v2": "9761b69b114946e85027c0c140d42c1e98bc5920dd261519fac2a8011a187ca8",
+ "none|full|30.0|llm_v3": "07e05737879f4930cdfa68d0ecd10f5fd29fbc5ccb7f7f5fec4a710b798185c5",
+ "none|full|30.0|random": [
+  [
+   "gateway",
+   "unavailable"
+  ],
+  [
+   "checker",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|full|30.0|rules": [
+  [
+   "none",
+   "none"
+  ]
+ ],
+ "none|full|30.0|statistical": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "memory_saturation"
+  ]
+ ],
+ "none|full|60.0|llm_v1": "43af213aa2936df77792e53b1e6d5b4c6800fabcaa5e8673780f11c77bf11725",
+ "none|full|60.0|llm_v2": "2f62700cce194bbfa880488af7b2062eefa89d1a16be502945e0694050869303",
+ "none|full|60.0|llm_v3": "fc664de2dd29c32bd711d34fddec6691f397dd7a53a00bd647c5bf73d935efc5",
+ "none|full|60.0|random": [
+  [
+   "gateway",
+   "unavailable"
+  ],
+  [
+   "checker",
+   "network_loss"
+  ],
+  [
+   "mock_llm",
+   "error_responses"
+  ],
+  [
+   "none",
+   "none"
+  ],
+  [
+   "redis",
+   "unavailable"
+  ]
+ ],
+ "none|full|60.0|rules": [
+  [
+   "none",
+   "none"
+  ]
+ ],
+ "none|full|60.0|statistical": [
+  [
+   "none",
+   "none"
+  ],
+  [
+   "gateway",
+   "added_latency"
+  ],
+  [
+   "mock_llm",
+   "added_latency"
+  ],
+  [
+   "checker",
+   "misconfiguration"
+  ],
+  [
+   "redis",
+   "cpu_saturation"
+  ]
+ ],
+ "prompt_sha256": {
+  "v1": "b8657dad00b9109e632cbd7458b521e3aabd6c8c85d7571f07b5eb1cf2a21d9c",
+  "v2": "feab43fa4664909587bbcc5f2a59e8b30c2489f762b81f0d54be750a40400983",
+  "v3": "bb44f4c68cd776ab546a3ab813a9c08775fa26ddc679ff8e20fca22bb671d168"
+ }
+}

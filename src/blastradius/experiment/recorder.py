@@ -38,7 +38,10 @@ TRACE_MIN_WINDOW_S = 0.25
 METRICS_WINDOW_S = 300.0
 COMPLETENESS_THRESHOLD = 0.99
 COMPLETENESS_FLAG = "trace_completeness_below_0.99"
-DOCKER_COLUMNS = ["ts", "container", "state", "cpu_pct", "mem_bytes", "mem_limit_bytes"]
+# mem_anon_bytes: cgroup v2 memory.stat anon (v0.2, D-175); empty in v0.1 recordings.
+DOCKER_COLUMNS = [
+    "ts", "container", "state", "cpu_pct", "mem_bytes", "mem_limit_bytes", "mem_anon_bytes",
+]  # fmt: skip
 CONFIG_FILES = (
     "deploy/compose.yaml",
     "deploy/prometheus.yml",
@@ -225,10 +228,14 @@ class DockerSample:
     cpu_pct: float | None
     mem_bytes: int | None
     mem_limit_bytes: int | None
+    mem_anon_bytes: int | None = None
 
 
 def merge_docker_sample(
-    ts: float, ps_lines: list[str], stats: dict[str, tuple[float, int, int]]
+    ts: float,
+    ps_lines: list[str],
+    stats: dict[str, tuple[float, int, int]],
+    anon: dict[str, int] | None = None,
 ) -> list[DockerSample]:
     """`docker ps -a` lines ('name<TAB>state') plus parsed `docker stats` values
     for running containers -> one row per container."""
@@ -237,8 +244,12 @@ def merge_docker_sample(
         if not line.strip():
             continue
         name, state = line.split("\t", 1)
-        values = stats.get(name) if state == "running" else None
-        out.append(DockerSample(ts, name, state.strip(), *(values or (None, None, None))))
+        running = state.strip() == "running"
+        values = stats.get(name) if running else None
+        anon_bytes = (anon or {}).get(name) if running else None
+        out.append(
+            DockerSample(ts, name, state.strip(), *(values or (None, None, None)), anon_bytes)
+        )
     return sorted(out, key=lambda s: s.container)
 
 
@@ -258,6 +269,7 @@ def docker_csv_rows(samples: Iterable[DockerSample]) -> str:
                 "" if s.cpu_pct is None else f"{s.cpu_pct:.2f}",
                 "" if s.mem_bytes is None else s.mem_bytes,
                 "" if s.mem_limit_bytes is None else s.mem_limit_bytes,
+                "" if s.mem_anon_bytes is None else s.mem_anon_bytes,
             ]
         )
     return buf.getvalue()
@@ -273,8 +285,8 @@ def file_sha256(path: Path) -> str | None:
         return None
 
 
-def config_hashes(repo: Path) -> dict[str, str | None]:
-    return {name: file_sha256(repo / name) for name in CONFIG_FILES}
+def config_hashes(repo: Path, files: tuple[str, ...] = CONFIG_FILES) -> dict[str, str | None]:
+    return {name: file_sha256(repo / name) for name in files}
 
 
 FORBIDDEN_MANIFEST_KEYS = ("fault_id", "fault_name", "component", "fault_type", "difficulty")

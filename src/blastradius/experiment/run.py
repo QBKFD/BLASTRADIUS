@@ -49,7 +49,7 @@ from blastradius.experiment.schedule import (
     new_run_id,
 )
 from blastradius.injector.execute import RevertError, execute
-from blastradius.injector.faults import catalog
+from blastradius.injector.faults import Fault, catalog
 from blastradius.injector.ground_truth import GroundTruth, utc_iso
 from blastradius.injector.interfaces import InjectorContext
 from blastradius.loadgen.runner import CLIENT_TIMEOUT_S, OVERFLOW, read_records
@@ -105,6 +105,13 @@ class RunDeps:
     monotonic: Callable[[], float] = time.monotonic
     restart_jaeger: Callable[[], Awaitable[None]] | None = None
     probe_proxies: Callable[[], Awaitable[dict[str, bool]]] | None = None
+    # v0.2 hooks (D-176); None keeps the v0.1 behaviour.
+    fault_for: Callable[[PlannedRun], Fault] | None = None
+    reset_fn: Callable[[], Awaitable[dict]] | None = None
+    # Post-run check; a result with "clean": False fails the run and stops the
+    # batch (v0.2: no netem qdisc left, D-175).
+    post_run: Callable[[], Awaitable[dict]] | None = None
+    config_files: tuple[str, ...] = recorder.CONFIG_FILES
 
 
 @dataclass
@@ -147,19 +154,25 @@ async def run_one(run: PlannedRun, root: Path, deps: RunDeps) -> RunResult:
     run_dir = root / run.run_id
     run_dir.mkdir(parents=True, exist_ok=False)
     log = InjectorLog(run_dir / "injector.log", deps.now)
-    fault = catalog(f3_rps=deps.f3_rps, duration_s=int(FAULT_S))[
-        "none" if run.fault_id == "control" else run.fault_id
-    ]
+    if deps.fault_for is not None:
+        fault = deps.fault_for(run)
+    else:
+        fault = catalog(f3_rps=deps.f3_rps, duration_s=int(FAULT_S))[
+            "none" if run.fault_id == "control" else run.fault_id
+        ]
 
     log.write(f"reset start run {run.run_id} label {run.label}")
-    reset_info = await reset(
-        deps.ctx,
-        deps.toxiproxy,
-        deps.sleep,
-        deps.monotonic,
-        restart_jaeger=deps.restart_jaeger,
-        probe_proxies=deps.probe_proxies,
-    )
+    if deps.reset_fn is not None:
+        reset_info = await deps.reset_fn()
+    else:
+        reset_info = await reset(
+            deps.ctx,
+            deps.toxiproxy,
+            deps.sleep,
+            deps.monotonic,
+            restart_jaeger=deps.restart_jaeger,
+            probe_proxies=deps.probe_proxies,
+        )
     log.write(f"reset done {json.dumps(reset_info)}")
     states_before = await deps.exporter.container_states()
 
@@ -175,10 +188,17 @@ async def run_one(run: PlannedRun, root: Path, deps: RunDeps) -> RunResult:
 
 async def _run_loaded(run, run_dir, deps, log, fault, reset_info, states_before, monitors):
     load_start = deps.now()
-    handle = await deps.loadgen.start(run, deps.rate)
+    spike = getattr(fault, "load_spike", None)
+    if spike:
+        # v0.2 decoy C3: the spike starts at the placebo incident time.
+        spike = {"start_s": round(run.pre_incident_s, 3), **spike}
+        handle = await deps.loadgen.start(run, deps.rate, spike=spike)
+    else:
+        handle = await deps.loadgen.start(run, deps.rate)
     load_end_planned = load_start + run.loadgen_duration_s
     log.write(
         f"load start rate {deps.rate} seed {run.load_seed} duration {run.loadgen_duration_s:.3f}"
+        + (f" spike {json.dumps(spike)}" if spike else "")
     )
 
     await deps.sleep(run.pre_incident_s)
@@ -236,6 +256,9 @@ async def _run_loaded(run, run_dir, deps, log, fault, reset_info, states_before,
     states_after = await deps.exporter.container_states()
     checks = _checks(run_dir, (run_start, export_end), states_before, states_after)
     checks["recovery_truncated"] = recovery_end > load_end_planned
+    if deps.post_run is not None:
+        checks["post_run"] = await deps.post_run()
+        log.write(f"post-run check {json.dumps(checks['post_run'], default=str)}")
     flags = [recorder.COMPLETENESS_FLAG] if completeness["below_threshold"] else []
 
     manifest = {
@@ -243,7 +266,7 @@ async def _run_loaded(run, run_dir, deps, log, fault, reset_info, states_before,
         "label": run.label,
         "git_sha": deps.git_sha,
         "image_digests": await deps.exporter.describe_images(),
-        "config_hashes": recorder.config_hashes(deps.repo),
+        "config_hashes": recorder.config_hashes(deps.repo, deps.config_files),
         "seeds": {"load": run.load_seed, "llm_latency": LLM_LATENCY_SEED},
         "load_rps": deps.rate,
         "scrape_interval_s": SCRAPE_INTERVAL_S,
@@ -274,6 +297,7 @@ async def _run_loaded(run, run_dir, deps, log, fault, reset_info, states_before,
         gt.injection_verified
         and checks["post_run_healthy"]
         and not checks["recovery_truncated"]
+        and checks.get("post_run", {}).get("clean", True)
         and not flags
     )
     return RunResult(run.run_id, run_dir, gt, checks, ok)
@@ -349,11 +373,12 @@ def fits_before(run: PlannedRun, now: float, deadline: float | None) -> bool:
     return now + run.loadgen_duration_s + EXPORT_WAIT_S + OVERHEAD_S <= deadline
 
 
-def result_line(result: RunResult) -> str:
+def result_line(result: RunResult, index: int | None = None) -> str:
     gt = asdict(result.ground_truth)
     return json.dumps(
         {
             "run_id": result.run_id,
+            "index": index,
             "ok": result.ok,
             "fault_id": gt["fault_id"],
             "verified": gt["injection_verified"],
@@ -368,23 +393,41 @@ def result_line(result: RunResult) -> str:
 RESET_ATTEMPTS = 3  # D-164
 
 
+async def wait_for_pauses(run: PlannedRun, pauses, now, sleep) -> None:
+    """No run may be in progress inside a pause window (v0.2, D-175): if the run
+    would overlap one, wait until it ends."""
+    while True:
+        t = now()
+        end = t + run.loadgen_duration_s + EXPORT_WAIT_S + OVERHEAD_S
+        blocking = next((w for p in pauses if (w := p.blocking(t, end))), None)
+        if blocking is None:
+            return
+        print(json.dumps({"paused_until": blocking[1], "next_index": run.index}), flush=True)
+        await sleep(max(1.0, blocking[1] - t))
+
+
 async def run_batch(
     runs: list[PlannedRun],
     root: Path,
     make_deps,
     deadline: float | None,
     lock_path: Path = LOCK_PATH,
+    pauses: tuple = (),
+    now: Callable[[], float] = time.time,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ):
     """Runs in order, each under the server lock. Stops before a run that would
-    not finish by `deadline`, and after a revert that was not confirmed. A run
-    whose reset fails (before any load) is run again with the same seed and a new
-    run id, up to RESET_ATTEMPTS times (D-164)."""
+    not finish by `deadline`, after a revert that was not confirmed, and after a
+    run whose post-run check is not clean. Waits out pause windows. A run whose
+    reset fails (before any load) is run again with the same seed and a new run
+    id, up to RESET_ATTEMPTS times (D-164)."""
     root.mkdir(parents=True, exist_ok=True)
     results = []
     for planned in runs:
         run = planned
         for attempt in range(1, RESET_ATTEMPTS + 1):
-            if not fits_before(run, time.time(), deadline):
+            await wait_for_pauses(run, pauses, now, sleep)
+            if not fits_before(run, now(), deadline):
                 print(json.dumps({"stopped": "deadline", "next": run.fault_id}))
                 return results
             try:
@@ -404,11 +447,14 @@ async def run_batch(
                 if attempt == RESET_ATTEMPTS:
                     raise
                 run = dataclasses.replace(run, run_id=new_run_id())
-        line = result_line(result)
+        line = result_line(result, planned.index)
         with (root / "runs.jsonl").open("a") as f:
             f.write(line + "\n")
         print(line, flush=True)
         results.append(result)
+        if result.checks.get("post_run", {}).get("clean", True) is False:
+            print(json.dumps({"stopped": "post_run_check", "run_id": result.run_id}), flush=True)
+            return results
     return results
 
 

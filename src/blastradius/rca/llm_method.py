@@ -24,15 +24,23 @@ from dataclasses import dataclass
 from blastradius.llm.budget import BudgetGuard, LLMClient, Usage
 from blastradius.rca.features import Evidence, baseline_window
 from blastradius.rca.recording import FULL, View
-from blastradius.rca.topology import COMPONENTS, client_target, describe
-from blastradius.rca.types import CANDIDATE_COMPONENTS, FAULT_TYPES, Candidate, Diagnosis
+from blastradius.rca.topology import V01, Topology
+from blastradius.rca.types import (
+    CANDIDATE_COMPONENTS,
+    FAULT_TYPES,
+    Candidate,
+    Diagnosis,
+    candidate_components,
+)
 
 DEV_MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 8000  # D-061
 EFFORT = "low"  # D-061
 MAX_CANDIDATES = 5
 
-SYSTEM_PROMPT = f"""You localise the root cause of an incident in a small microservice system.
+
+def _system_prompt(components: tuple[str, ...]) -> str:
+    return f"""You localise the root cause of an incident in a small microservice system.
 
 An incident is known to have started at time 0. You get monitoring evidence from
 before and after that time. Decide which component caused the incident and what
@@ -40,7 +48,7 @@ kind of fault it is.
 
 Answer with a ranked list of 1 to {MAX_CANDIDATES} candidates, most likely first.
 Each candidate is a component and a fault type from these lists:
-- components: {", ".join(CANDIDATE_COMPONENTS)}
+- components: {", ".join(components)}
 - fault types: {", ".join(FAULT_TYPES)}
 
 Use component "none" with fault type "none" if the evidence shows no fault. "none"
@@ -48,25 +56,33 @@ goes only with "none". A component's symptoms can be caused by a component it
 calls, or by an earlier step in the same request. Answer only with the JSON object
 the schema asks for."""
 
-ANSWER_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "candidates": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "component": {"type": "string", "enum": list(CANDIDATE_COMPONENTS)},
-                    "fault_type": {"type": "string", "enum": list(FAULT_TYPES)},
+
+SYSTEM_PROMPT = _system_prompt(CANDIDATE_COMPONENTS)
+
+
+def _answer_schema(components: tuple[str, ...]) -> dict:
+    return {
+        "type": "object",
+        "properties": {
+            "candidates": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "component": {"type": "string", "enum": list(components)},
+                        "fault_type": {"type": "string", "enum": list(FAULT_TYPES)},
+                    },
+                    "required": ["component", "fault_type"],
+                    "additionalProperties": False,
                 },
-                "required": ["component", "fault_type"],
-                "additionalProperties": False,
-            },
-        }
-    },
-    "required": ["candidates"],
-    "additionalProperties": False,
-}
+            }
+        },
+        "required": ["candidates"],
+        "additionalProperties": False,
+    }
+
+
+ANSWER_SCHEMA = _answer_schema(CANDIDATE_COMPONENTS)
 
 FEATURE_LEGEND = """Feature names (per component, per window):
 served_rate, calls_rate: server spans per second; client calls to it per second
@@ -85,12 +101,31 @@ m_attr:<label>=<value>: share of a counter's increase with that label value
 d_present: share of container stat samples where its container was running
 d_cpu: mean container CPU, percent of one core; d_mem_frac: max memory / limit
 A feature is missing when there was not enough data for it."""
+# v0.2 adds queue gauges (D-178); the v0.1 legend stays as frozen (D-171).
+FEATURE_LEGEND_V02 = FEATURE_LEGEND.replace(
+    "A feature is missing",
+    "m_gauge:<name>: mean of a gauge metric over the window (worker queue depth)\n"
+    "A feature is missing",
+)
+
+
+def system_prompt(topology: Topology = V01) -> str:
+    return SYSTEM_PROMPT if topology is V01 else _system_prompt(candidate_components(topology))
+
+
+def answer_schema(topology: Topology = V01) -> dict:
+    return ANSWER_SCHEMA if topology is V01 else _answer_schema(candidate_components(topology))
+
+
+def feature_legend(topology: Topology = V01) -> str:
+    return FEATURE_LEGEND if topology is V01 else FEATURE_LEGEND_V02
 
 
 # Summary variants for prompt tuning (D-169). V1 is the D-151 summary; V2 and V3
 # each add one block to it.
 V1, V2, V3 = "v1", "v2", "v3"
 VARIANTS = (V1, V2, V3)
+V02_FROZEN_VARIANT = V2  # v0.2 freeze (D-188, D-190): the D-169 selection
 VARIANT_NAMES = {V1: "baseline", V2: "baseline + span trees", V3: "baseline + table"}
 TABLE_FEATURES = (
     "calls_rate",
@@ -109,10 +144,17 @@ TABLE_FEATURES = (
 MAX_TREE_SHAPES = 8
 
 
-def prompt_sha256(variant: str = V1) -> str:
+def prompt_sha256(variant: str = V1, topology: Topology = V01) -> str:
     """Hash of the fixed prompt parts, for the freeze entry (PLAN.md design rule 4).
-    V1 keeps the hash it had before variants existed."""
-    parts = {"system": SYSTEM_PROMPT, "schema": ANSWER_SCHEMA, "legend": FEATURE_LEGEND}
+    V1 keeps the hash it had before variants existed; v0.1 hashes are unchanged by
+    the topology parameter (D-179)."""
+    parts = {
+        "system": system_prompt(topology),
+        "schema": answer_schema(topology),
+        "legend": feature_legend(topology),
+    }
+    if topology is not V01:
+        parts["topology"] = topology.describe()
     if variant != V1:
         parts["variant"] = variant
     blob = json.dumps(parts, sort_keys=True)
@@ -156,7 +198,7 @@ def _val(f: dict, key: str) -> str:
 
 def _component_section(ev: Evidence, b: tuple, w: tuple) -> list[str]:
     lines = ["## Per-component values: baseline -> incident"]
-    for c in COMPONENTS:
+    for c in ev.topology.components:
         fb, fw = ev.features(c, *b), ev.features(c, *w)
         lines.append(f"### {c}")
         for key in sorted(set(fb) | set(fw)):
@@ -175,7 +217,7 @@ def _table_section(ev: Evidence, b: tuple, w: tuple) -> list[str]:
         "| component | feature | baseline | incident | incident - baseline |",
         "|---|---|---|---|---|",
     ]
-    for c in COMPONENTS:
+    for c in ev.topology.components:
         fb, fw = ev.features(c, *b), ev.features(c, *w)
         for key in TABLE_FEATURES:
             if key not in fb and key not in fw:
@@ -267,7 +309,7 @@ def _timeline_section(ev: Evidence, incident: float, end: float, p: SummaryParam
         t += p.timeline_bin_s
     head = " ".join(f"[{a - incident:.0f},{b - incident:.0f})" for a, b in edges)
     lines = [f"## Incident window over time, bins {head}"]
-    for c in COMPONENTS:
+    for c in ev.topology.components:
         feats = [ev.features(c, a, b) for a, b in edges]
         for key in p.timeline_features:
             if key == "served_rate" and not ev.has_server_spans[c]:
@@ -282,7 +324,7 @@ def _error_section(view: View, incident: float, p: SummaryParams) -> list[str]:
     for sp in view.spans:
         if sp.end < incident or sp.kind != "client" or sp.status != "error":
             continue
-        target = client_target(sp.attributes) or "unknown"
+        target = view.topology.client_target(sp.attributes) or "unknown"
         kind = ",".join(sp.exception_types()) or str(
             sp.attributes.get("http.status_code", sp.status_message or "error")
         )
@@ -343,9 +385,9 @@ def build_summary(
         f"Data sources: {sources}.",
         "",
         "## Topology",
-        describe(),
+        view.topology.describe(),
         "",
-        FEATURE_LEGEND,
+        feature_legend(view.topology),
         "",
     ]
     components = _component_section(ev, b, w)
@@ -386,11 +428,11 @@ def build_request(
     return {
         "model": model,
         "max_tokens": MAX_TOKENS,
-        "system": SYSTEM_PROMPT,
+        "system": system_prompt(view.topology),
         "messages": [{"role": "user", "content": summary.text}],
         "output_config": {
             "effort": EFFORT,
-            "format": {"type": "json_schema", "schema": ANSWER_SCHEMA},
+            "format": {"type": "json_schema", "schema": answer_schema(view.topology)},
         },
     }
 
@@ -401,8 +443,9 @@ class Parsed:
     failure: str | None  # None when parsed
 
 
-def parse_answer(text: str | None, stop_reason: str | None) -> Parsed:
-    """Strict parser. Anything other than exactly the schema fails (D-153)."""
+def parse_answer(text: str | None, stop_reason: str | None, topology: Topology = V01) -> Parsed:
+    """Strict parser. Anything other than exactly the schema fails (D-153),
+    including a component outside the view's topology (D-179)."""
     if stop_reason in ("max_tokens", "refusal"):
         return Parsed(None, f"stop_reason {stop_reason}")
     if not text:
@@ -422,6 +465,8 @@ def parse_answer(text: str | None, stop_reason: str | None) -> Parsed:
             return Parsed(None, "each candidate needs exactly component and fault_type")
         if not all(isinstance(v, str) for v in item.values()):
             return Parsed(None, "component and fault_type must be strings")
+        if item["component"] not in candidate_components(topology):
+            return Parsed(None, f"invalid candidate: unknown component {item['component']!r}")
         try:
             candidates.append(Candidate(item["component"], item["fault_type"]))
         except ValueError as exc:
@@ -456,7 +501,7 @@ def diagnose_llm(
         request["messages"][0]["content"], (params or SummaryParams()).chars_per_token
     )
     resp = guard.call(client, purpose=purpose, **request)
-    parsed = parse_answer(resp.text, resp.stop_reason)
+    parsed = parse_answer(resp.text, resp.stop_reason, view.topology)
     return LLMResult(parsed.diagnosis, parsed.failure, resp.stop_reason, resp.usage, est)
 
 

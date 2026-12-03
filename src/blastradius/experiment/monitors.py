@@ -8,8 +8,11 @@ sample therefore also runs `docker ps -a` for the compose project.
 Writes into `out`: vmstat.txt (as hostmon), docker_stats.csv (final format),
 memory_peak.json (as hostmon) and cgroup.csv: per running container and sample,
 cgroup v2 `cpu.stat` (nr_periods, nr_throttled, throttled_usec) and
-`memory.events` oom_kill, for the load headroom rule (D-121). cgroup.csv stays in
-the raw folder and is not part of a recording.
+`memory.events` oom_kill, for the load headroom rule (D-121), and since v0.2
+`memory.current`, `memory.max` and the `memory.stat` fields anon, file,
+slab_reclaimable and slab_unreclaimable (D-175). cgroup.csv stays in the raw
+folder and is not part of a recording; each container's anon bytes also go into
+docker_stats.csv (`mem_anon_bytes`), which is.
 """
 
 from __future__ import annotations
@@ -32,7 +35,11 @@ PS_ARGV = [
     "--format",
     "{{.Names}}\t{{.State}}\t{{.ID}}",
 ]
-CGROUP_COLUMNS = ["ts", "container", "nr_periods", "nr_throttled", "throttled_usec", "oom_kill"]
+MEMORY_STAT_FIELDS = ("anon", "file", "slab_reclaimable", "slab_unreclaimable")
+CGROUP_COLUMNS = [
+    "ts", "container", "nr_periods", "nr_throttled", "throttled_usec", "oom_kill",
+    "memory_current", "memory_max", *MEMORY_STAT_FIELDS,
+]  # fmt: skip
 STATS_ARGV = ["docker", "stats", "--no-stream", "--format", "{{json .}}"]
 
 
@@ -75,11 +82,37 @@ def read_cgroup(container_id: str, root: Path = hostmon.CGROUP_ROOT) -> dict | N
         mem = parse_kv((scope / "memory.events").read_text())
     except OSError:
         return None
-    return {
+    out = {
         "nr_periods": cpu.get("nr_periods", 0),
         "nr_throttled": cpu.get("nr_throttled", 0),
         "throttled_usec": cpu.get("throttled_usec", 0),
         "oom_kill": mem.get("oom_kill", 0),
+    }
+    out.update(read_memory(scope))
+    return out
+
+
+def _read_int(path: Path) -> int | None:
+    """An integer cgroup file; None if missing or "max"."""
+    try:
+        raw = path.read_text().strip()
+    except OSError:
+        return None
+    return int(raw) if raw.isdigit() else None
+
+
+def read_memory(scope: Path) -> dict:
+    """memory.current, memory.max and selected memory.stat fields (D-175). anon is
+    the memory the methods see (`mem_anon_bytes`); docker stats memory also counts
+    page cache and reclaimable slab (D-168, D-174)."""
+    try:
+        stat = parse_kv((scope / "memory.stat").read_text())
+    except OSError:
+        stat = {}
+    return {
+        "memory_current": _read_int(scope / "memory.current"),
+        "memory_max": _read_int(scope / "memory.max"),
+        **{k: stat.get(k) for k in MEMORY_STAT_FIELDS},
     }
 
 
@@ -98,14 +131,16 @@ class RunMonitors(hostmon.Recorder):
                 ps = subprocess.run(PS_ARGV, capture_output=True, text=True).stdout
                 ts = time.time()
                 ps_lines, ids = parse_ps(ps.splitlines())
+                cgroups = {name: read_cgroup(cid) for name, cid in sorted(ids.items())}
+                anon = {n: v["anon"] for n, v in cgroups.items() if v and v["anon"] is not None}
                 samples = recorder.merge_docker_sample(
-                    ts, ps_lines, parse_stats(stats.splitlines())
+                    ts, ps_lines, parse_stats(stats.splitlines()), anon
                 )
                 f.write(recorder.docker_csv_rows(samples))
                 f.flush()
-                for name, cid in sorted(ids.items()):
-                    values = read_cgroup(cid)
+                for name, values in cgroups.items():
                     if values is not None:
-                        cg.writerow([f"{ts:.3f}", name, *values.values()])
+                        cg.writerow([f"{ts:.3f}", name, *("" if v is None else v
+                                                          for v in values.values())])  # fmt: skip
                 g.flush()
                 self._stop.wait(max(0.0, self.interval_s - (time.time() - tick)))

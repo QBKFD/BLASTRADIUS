@@ -589,7 +589,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("command", choices=("subset", "free", "llm", "report"))
     p.add_argument("root", type=Path, help="recordings/test")
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--cap", type=float, default=3.0)
+    p.add_argument("--cap", type=float, default=10.0)  # D-175
     p.add_argument("--jobs", nargs="*", default=None, help="llm_haiku and/or llm_opus")
     p.add_argument("--ledger", type=Path, default=Path("llm_spend/ledger.jsonl"))
     p.add_argument("--prices", type=Path, default=Path("llm_spend/prices.yaml"))

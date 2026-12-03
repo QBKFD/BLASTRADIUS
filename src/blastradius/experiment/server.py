@@ -40,8 +40,12 @@ class _Handle:
 class ComposeLoadgen:
     """`loadgen run` inside the loadgen container; log in out/loadgen/ (D-105)."""
 
-    def __init__(self, repo: Path) -> None:
+    def __init__(
+        self, repo: Path, compose: list[str] | None = None, prompts: str | None = None
+    ) -> None:
         self.repo = repo
+        self.compose = compose or COMPOSE
+        self.prompts = prompts  # path inside the loadgen container; None: loadgen default
 
     def log_name(self, run: PlannedRun) -> str:
         return f"run-{run.run_id}.csv.gz"
@@ -49,12 +53,20 @@ class ComposeLoadgen:
     def log_path(self, run: PlannedRun) -> Path:
         return self.repo / "out" / "loadgen" / self.log_name(run)
 
-    async def start(self, run: PlannedRun, rate: float) -> _Handle:
+    async def start(self, run: PlannedRun, rate: float, spike: dict | None = None) -> _Handle:
         argv = [
-            *COMPOSE, "exec", "-T", "loadgen", "python", "-m", "blastradius.loadgen", "run",
+            *self.compose, "exec", "-T", "loadgen", "python", "-m", "blastradius.loadgen", "run",
             "--rate", str(rate), "--duration", f"{run.loadgen_duration_s:.3f}",
             "--seed", str(run.load_seed), "--out", f"/out/{self.log_name(run)}",
         ]  # fmt: skip
+        if self.prompts:
+            argv += ["--prompts", self.prompts]
+        if spike:
+            argv += [
+                "--spike-start", str(spike["start_s"]),
+                "--spike-duration", str(spike["duration_s"]),
+                "--spike-factor", str(spike["factor"]),
+            ]  # fmt: skip
         proc = await asyncio.create_subprocess_exec(
             *argv,
             cwd=self.repo,
@@ -137,12 +149,15 @@ class JaegerNotReady(RuntimeError):
     pass
 
 
-def jaeger_restarter(http: httpx.AsyncClient, timeout_s: float = 60.0):
+def jaeger_restarter(
+    http: httpx.AsyncClient, timeout_s: float = 60.0, compose: list[str] | None = None
+):
     """Restart the jaeger container and wait until its query API answers."""
+    compose = compose or COMPOSE
 
     async def restart() -> None:
         proc = await asyncio.create_subprocess_exec(
-            *COMPOSE, "restart", "jaeger",
+            *compose, "restart", "jaeger",
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )  # fmt: skip
         _, err = await proc.communicate()
@@ -171,7 +186,7 @@ import json, socket, sys, time
 out = {}
 host = sys.argv[2] if len(sys.argv) > 2 else "toxiproxy"
 for name, port in json.loads(sys.argv[1]):
-    redis = name == "redis"
+    redis = name == "redis" or name.endswith("_redis")  # v0.2: gw_redis, retriever_redis, ...
     msg = b"*1\r\n$4\r\nPING\r\n" if redis else b"GET /healthz HTTP/1.0\r\nHost: p\r\n\r\n"
     want = b"+PONG" if redis else b" 200 "
     deadline = time.monotonic() + 1.0
@@ -195,14 +210,16 @@ print(json.dumps(out))
 """
 
 
-def proxy_prober(toxiproxy):
+def proxy_prober(toxiproxy, compose: list[str] | None = None):
+    compose = compose or COMPOSE
+
     async def probe() -> dict[str, bool]:
         proxies = await toxiproxy.proxies()
         targets = [
             [name, int(p["listen"].rsplit(":", 1)[1])] for name, p in sorted(proxies.items())
         ]
         proc = await asyncio.create_subprocess_exec(
-            *COMPOSE, "exec", "-T", "loadgen", "python", "-c", PROBE_SCRIPT, json.dumps(targets),
+            *compose, "exec", "-T", "loadgen", "python", "-c", PROBE_SCRIPT, json.dumps(targets),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )  # fmt: skip
         out, _ = await proc.communicate()

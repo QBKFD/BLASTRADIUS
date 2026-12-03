@@ -101,6 +101,10 @@ class ComposeControl:
     async def kill(self, service: str, signal: str) -> None:
         await self._ok([*self.compose, "kill", "-s", signal, service])
 
+    async def restart(self, service: str, timeout_s: int) -> None:
+        """Graceful restart: SIGTERM, up to `timeout_s` to exit, then start (v0.2 C2)."""
+        await self._ok([*self.compose, "restart", "-t", str(timeout_s), service])
+
     async def state(self, service: str) -> ContainerState:
         cid = await self.container_id(service)
         res = await self._ok(["docker", "inspect", cid])

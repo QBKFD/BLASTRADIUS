@@ -79,6 +79,10 @@ async def execute(
         raise
     if record.injection_verified:
         record.inject_confirmed_at = utc_iso(now())
+        # v0.2: facts known only after injection (G12's on-periods) go into params.
+        observed = getattr(fault, "observed", None)
+        if observed is not None:
+            record.params.update(await observed(ctx))
 
     await sleep(duration_s)
 

@@ -1,6 +1,8 @@
 # BLASTRADIUS v0.2 design proposal
 
-Status: proposal, 2026-12-02, updated with the owner's answers (D-175). Nothing
+Status: proposal, 2026-12-02, updated with the owner's answers (D-175, D-177,
+D-179).
+Built on branch `v02` (D-176); nothing
 here is recorded. Every choice below becomes a DECISIONS.md entry, marked owner or
 proposed, before any v0.2 recording (see "Preregistration plan"). Numbers marked
 "estimate" are planning figures, not measurements.
@@ -110,7 +112,10 @@ memory_saturation, added_latency, network_loss, misconfiguration, none}.
 `network_loss` is now injected, and one fault is injected at the gateway (D-175).
 
 Each fault lasts 120 s; scored window and incident time as in v0.1 (D-160, D-120).
-15 fault conditions:
+15 fault conditions are defined. **The dev and test schedules use 10 of them**
+(D-177, G07 back by D-179): G01, G03, G06, G07, G09, G10, G11, G12, G14 and G15.
+G02, G04, G05, G08 and G13 stay defined for debug runs, and G04 for the headroom
+runs.
 
 | ID | Component | Fault type | Grade | Injection | Depth below gateway | Origin |
 |---|---|---|---|---|---|---|
@@ -134,13 +139,15 @@ Notes:
 - **G09** is the deep version of F6: no errors anywhere; the checker's similarity
   scores drop, so it blocks fewer malicious prompts. The sign is a verdict-share
   shift at the checker with the cause one hop below.
-- **G11** uses netem via `nsenter` and `tc`, not Toxiproxy, because Toxiproxy
-  toxics act per connection, and pooled Redis connections would make "10%" all or
-  nothing. netem changes the redis container's network namespace only, not the
-  host. Retransmits show up as latency tails and timeouts at three callers. A
-  post-run check lists the qdiscs in that namespace and in the host's root
-  namespace, logs them per run, and fails the run if a netem qdisc is left
-  (D-175).
+- **G11** uses netem, not Toxiproxy, because Toxiproxy toxics act per
+  connection, and pooled Redis connections would make "10%" all or nothing. tc
+  runs in a throwaway sidecar container that joins the redis container's network
+  namespace (`docker run --rm --network container:<redis> --cap-add NET_ADMIN`,
+  app image with iproute2; no sudoers change, D-177). Retransmits show up as
+  latency tails and timeouts at three callers. A post-run check, also through a
+  sidecar, lists the qdiscs in that namespace and in the host's root namespace,
+  logs them per run, and fails the run and stops the batch if a netem qdisc is
+  left (D-175, D-177); the reset refuses to start a run with one present.
 - **G12** is the intermittent condition. Ground truth records each on-period; the
   incident time is the start of the first.
 - **G14** may end in an OOM kill. The run stays valid with its ground truth; the
@@ -148,9 +155,12 @@ Notes:
 - **G15** is the gateway fault (D-175; details proposed): the checker is healthy,
   but the gateway's own checker timeout is cut to 20 ms, so most checker calls
   time out and the gateway fails closed. The symptoms point at the checker; the
-  cause is the entry point.
-- **Component balance**: retriever 5, mock_llm 4, redis 2, worker 2, checker 1,
-  gateway 1.
+  cause is the entry point. 20 ms confirmed for now (D-177); the debug runs log
+  the share of checker calls that time out, and under 50% leads to a proposal
+  of 8 to 10 ms before the freeze.
+- **Component balance** of the 10 scheduled faults (D-179): retriever 3,
+  mock_llm 2, redis 2, checker 1, worker 1, gateway 1. `rate_limited` is no
+  longer injected and stays in the label vocabulary.
   The methods are not given the catalog, so the skew is not usable by design, but
   it is stated with the results.
 
@@ -187,7 +197,7 @@ but `none` on a decoy is a false alarm, counted per control type.
   injection; neither is in any view.
 - **Resumable, blocked schedule.** The v0.1 test set stopped at 92 of 140 runs and
   could not resume, so classes were unequal (D-172). The v0.2 schedule is built in
-  blocks of 18 runs (each fault condition and control type once, seeded order
+  blocks of 12 runs (each scheduled condition once, D-177; seeded order
   inside the block), and the runner can resume at a schedule index with the same
   seed. A stop at a deadline then leaves complete, balanced blocks.
 - **Toxiproxy stale-DNS stall**: handled as in v0.1 (D-162, D-164); revisited only
@@ -211,7 +221,12 @@ Europe/Berlin.
   the spans per request of v0.1, which passed at 30 rps).
 - At each candidate, one debug run each of the heaviest conditions: G10 (redis
   down: retriever falls back to CPU), G07 (retriever CPU), G04 (mock_llm 429:
-  retries in two callers) and the load-spike decoy (x1.5).
+  retries in two callers) and the load-spike decoy (x1.5). G04 is a
+  headroom-only condition (D-177, D-179).
+- Implemented in `blastradius.v02.capacity` (offline, tested; not run yet):
+  `survey` reads the host state, the run monitors sample `MemAvailable` every 2 s,
+  each run records the Coach units before and after (`systemctl show`, read only),
+  and `evaluate` applies the rules below and picks the rate or stops.
 - A candidate passes if, in every one of those runs:
   1. no container is OOM-killed or restarted except by the injection;
   2. every container except the one under a CPU injection is throttled for at
@@ -229,27 +244,32 @@ Europe/Berlin.
 
 ## Run counts and recording time
 
-Per-run time: v0.1 test runs were spaced 461 s apart (TEST_COMPLETE.md). v0.2 has
+Per-run time: v0.1 test runs were spaced 461 s apart (TEST_COMPLETE.md, now in
+docs/archive/REPORTS.md). v0.2 has
 more containers to reset and more data to export; planning figure 480 s, so
 7.5 runs per hour.
 
 | Set | Composition | Runs | Hours (estimate) |
 |---|---|---|---|
 | Headroom | 4 runs per candidate, up to 3 candidates | 4 to 12 | 0.5 to 1.6 |
-| Debug | 1 per condition and control type | 18 | 2.4 |
-| Dev | 3 per fault condition, 3 per control type | 54 | 7.2 |
-| Test | 10 per fault condition, 10 per control type | 180 | 24.0 |
+| Debug | 1 per scheduled condition | 13 | 1.7 |
+| Dev | 2 per fault, 3 per control type | 29 | 3.9 |
+| Test | 8 per fault, 10 per control type | 110 | 14.7 |
 
 - Recording window per night: 18:15 to 05:45 UTC (11.5 h), pausing for 25 minutes
   around the Coach backup (03:30 Europe/Berlin; D-175: no run starts if it would
   overlap the pause): about 11 h, **about 83 runs per night**.
-- Dev fits in one night. Test needs 3 nights (10 blocks of 18, 4 complete blocks
-  per night); the runner resumes inside a block, and only complete blocks are
-  balanced.
-- Test: 150 fault runs and 30 controls (D-175: 10 per condition; the 170 in the
-  question was written for 14 conditions, so the count needs owner confirmation).
-  Per condition n = 10 (Wilson interval at 10 of 10 is 0.72 to 1.00); the primary
-  metric pools the 150 fault runs.
+- Counts by D-179 (amends D-177): 8 blocks of the 13 conditions plus 6 extra
+  control runs dealt over the first 6 blocks (`--plan test`); dev 2 blocks plus 3
+  extra controls (`--plan dev`). Dev fits in one night; test needs 2 nights. The
+  runner resumes inside a block, and only complete blocks are balanced.
+- Test: 80 fault runs and 30 controls. Per fault n = 8 (8 of 8 gives 0.68 to
+  1.00), per control type n = 10. Power of the two preregistered comparisons
+  (D-179): a top-1 difference of 0.15 has power 0.93 at the strict Holm bound,
+  0.10 has 0.55; the false-alarm comparison has 0.88 for a v0.1-sized gap
+  (rules 0.35 vs 0.00).
+- Dev caveat: 2 runs per fault gives the tuning procedures 20 fault runs and 9
+  controls.
 
 ## LLM budget (project cap EUR 10, D-175)
 
@@ -271,24 +291,24 @@ Cost per call at 10,000 / 300: Haiku EUR 0.00127 (standard); Opus EUR 0.0506
 
 | Item | API | Calls | EUR |
 |---|---|---|---|
-| Dev prompt tuning, Haiku, up to 3 variants x 54 dev runs | standard | 162 | 0.21 |
+| Dev prompt tuning, Haiku, up to 3 variants x 29 dev runs | standard | 87 | 0.11 |
 | Pre-freeze measurement, 5 dev calls per model | standard | 10 | 0.26 |
-| Test, Haiku, 180 runs x 2 views, 120 s | standard | 360 | 0.46 |
-| Test, Haiku extras on the subset: samples 2 and 3, cuts 15/30/60 s, full view | standard | 450 | 0.57 |
-| Test, Opus, all 180 runs, full view, 120 s (option B, D-175) | batch | 180 | 4.55 |
+| Test, Haiku, 110 runs x 2 views, 120 s | standard | 220 | 0.28 |
+| Test, Haiku extras on the subset: samples 2 and 3, cuts 15/30/60 s, full view | standard | 325 | 0.41 |
+| Test, Opus, all 110 runs, full view, 120 s (D-175) | batch | 110 | 2.78 |
 | Reserve | | | 1.00 |
-| **Total new spend** | | | **7.04** |
-| **Project total** with EUR 1.87 spent | | | **8.92** |
+| **Total new spend** | | | **4.84** |
+| **Project total** with EUR 1.87 spent | | | **6.71** |
 
-- Subset for the Haiku extras: seeded and stratified, 5 runs per fault condition
-  and 5 per control type (90 runs), drawn from run ids before scoring, as D-173.
+- Subset for the Haiku extras: seeded and stratified, 5 runs per condition (65
+  runs), drawn from run ids before scoring, as D-173.
 - Opus runs on every test run through the Message Batches API (D-175), so it has
-  every test fault run and joins both preregistered families. The batch path is
-  built in the guard as designed in D-060 and D-128.
-- Largest Opus set that fits with everything else above: about 223 runs on batch.
-- Sensitivity: the plan breaks the EUR 10 cap above about 12,000 input tokens per
-  call (EUR 9.67 new at 15,000; EUR 5.99 at 8,000). If the pre-freeze measurement
-  breaks the cap, work stops for an owner decision (as D-064).
+  every test fault run and joins both preregistered families. Batch items that
+  come back errored, expired or canceled stay counted as spent; whether they are
+  billed is unverified (D-177).
+- Sensitivity: EUR 8.38 project total at 15,000 input tokens per call, EUR 10.05
+  at 20,000 (over the cap). If the pre-freeze measurement breaks the cap, work
+  stops for an owner decision (as D-064).
 
 ## Preregistration plan
 
@@ -301,8 +321,12 @@ starts; anything changed after a later step is logged as made after results.
    verification, revert) and the decoys, with expected symptoms in FAULTS.md.
    Debug runs check that each injection works and is verified; symptoms are
    compared with the expectations, and differences are written as "revised after
-   debug runs". No RCA method runs on debug data.
-3. **Before dev recording**: catalog frozen; run counts (D-175); seed ranges (proposed:
+   debug runs". No RCA method runs on debug data. The visibility check
+   (`blastradius.v02.visibility`, D-178) confirms that each fault moves at least
+   one raw signal the methods receive (errors, latency, block rate, CPU, anon
+   memory, queue depth); a fault with none is reported, and the evidence is
+   fixed, not the fault.
+3. **Before dev recording**: catalog frozen; run counts (D-179); seed ranges (proposed:
    dev 30000 to 34999, test 35000 to 39999); the blocked schedule.
 4. **Before any method runs on v0.2 data**: primary metric and scoring, written as
    one entry:
@@ -318,14 +342,16 @@ starts; anything changed after a later step is logged as made after results.
      evidence cuts, time to diagnosis, cost.
 5. **Dev**: method changes are limited to the topology description, the new
    features (anon memory, queue metrics) and the D-167 and D-169 tuning
-   procedures, re-run on v0.2 dev data.
+   procedures, re-run on v0.2 dev data. The methods are already v0.2-aware
+   (D-179): a view carries its topology, the rules read block share and queue
+   depth on their own, the statistical method scores the queue gauges, and the
+   LLM prompt, schema and summary use the v0.2 components. v0.1 outputs are
+   unchanged (golden test). The thresholds of the new rules are untuned
+   defaults for the dev procedure. If the visibility check finds G09 not
+   visible, a higher malicious share of the load mix for all runs is proposed
+   before dev; the fault is not changed (D-179).
 6. **Freeze** (D-042): tag `v0.2-freeze`, values logged; then the test set.
 
 ## Open questions
 
-Questions 1 to 8 of the first version are answered in D-175. Still open:
-
-1. Test count: 10 per condition with G15 gives 180 test runs (D-175 count note).
-   Confirm 180, or name the condition to drop to keep 170.
-2. G15 details (gateway checker timeout cut to 20 ms) are proposed; confirm or
-   replace.
+The questions of the earlier versions are answered in D-175 and D-177. None open.

@@ -14,6 +14,10 @@ Contents:
 - `MORNING_REPORT.md`: Morning report: night plan 2, 2026-11-30 to 12-01
 - `MORNING_REPORT-llm.md`: Morning report: branch llm-method, night run 2026-11-30 to 2026-12-01
 - `TEST_COMPLETE.md`: Test set recording: stopped at the deadline, 92 of 140 runs
+- `MORNING_REPORT-v02.md`: v0.2 capacity, headroom and debug runs, 2026-12-02 (stopped at the dev gate)
+- `MORNING_REPORT-v02-dev.md`: v0.2 dev set and tuning, 2026-12-03 (stopped before the freeze)
+- `TEST_COMPLETE-v02.md`: v0.2 test set recording: stopped by the owner after 84 of 110 runs
+- `RESULTS-v02.md`: v0.2 test results on the 84 runs (D-191, D-192)
 
 
 ## STAGE1.md: Stage 1 plan: toy system and observability
@@ -833,3 +837,276 @@ deadline (2026-12-02T06:00Z) after 92 runs, as expected when it started at
   schedule index 93 with the same seed) or a decision to score the 92 as the
   test set.
 - The server lock is free; the batch process has exited.
+
+
+## MORNING_REPORT-v02.md: v0.2 capacity, headroom and debug runs, 2026-12-02
+
+Branch v02. Server work approved by the owner (D-179), under the lock, stopping
+on any failure. Nothing of the Coach backend was stopped, restarted or changed;
+its units were read before and after every run. No LLM call was made; nothing
+frozen; no dev or test run recorded.
+
+### Result
+
+Stopped at the dev gate (D-182, D-184): two of five conditions fail.
+
+| Condition | Result |
+|---|---|
+| 1 headroom passed | yes, 20 rps (D-183) |
+| 2 every fault visible in a raw signal | **no**: G09 (retriever empty index) |
+| 3 G15 checker-call failure share at least 50% | **no**: 0.279 |
+| 4 Coach units unchanged in every run | yes |
+| 5 no qdisc left after any run | yes |
+
+### Timeline (UTC)
+
+- 14:0x to 14:2x: capacity survey (read only, 10 minutes): 4 CPUs, MemAvailable
+  at least 6.27 of 7.76 GiB, CPU steal mean 0.04%. Coach units found:
+  coach-backend.service (active), coach-backend-backup.timer (active, waiting),
+  coach-backend-backup.service (inactive one-shot). Rule 6 fixed to compare
+  units before and after a run (D-180).
+- 14:3x: v0.1 stack stopped with `docker compose down`; server on v02; image
+  built; v0.2 stack up and healthy; smoke request, worker, retriever and tc
+  sidecar checked.
+- 14:46 to 16:07: first headroom batch stopped before its first run: the proxy
+  check sent HTTP to the v0.2 Redis proxies (harness bug, no load, no fault;
+  D-181). Fixed and tested; owner approved resuming.
+- 16:39 to 17:12: headroom at 30 rps: C3 (x1.5 spike) failed rule 3, load
+  generator lag p99 101 ms. 17:12 to 17:44: headroom at 20 rps: all four runs
+  pass all six rules. Load rate 20 rps (D-183).
+- 17:45 to 19:25: 13 debug runs (one per scheduled condition): all ok and
+  verified, qdisc clean, containers healthy; expected restarts only (G10 redis,
+  C2 worker, G14 worker OOM-killed by the 95% ballast and started again).
+- 19:3x: gate run; fails on conditions 2 and 3.
+
+### Visibility (D-178)
+
+Signal kinds that moved, per fault: G01 and G03 errors, latency, presence,
+queue depth, client; G06 block rate, CPU, errors, latency, presence, client;
+G07 anon memory, CPU, latency; G10 anon memory, CPU, latency, presence, queue
+depth; G11 CPU, errors, latency, presence, queue depth; G12 and G15 block rate,
+errors, latency, presence, client; G14 anon memory, block rate, presence; **G09
+none**. Controls: plain none; restart decoy presence; load spike CPU, latency,
+presence.
+
+### Needs the owner
+
+1. **G09 not visible.** Block share 0.045 -> 0.029, under the 3-standard-error
+   limit (0.021) at about 200 checker calls per 10 s bin. Proposal (your rule):
+   raise the malicious share of the load mix to about 20% for all runs, before
+   dev (reasoning and cost in D-184). The fault is unchanged.
+2. **G15 share 0.28.** Proposal (your rule, 8 to 10 ms): 10 ms. Every baseline
+   checker call takes longer than 10 ms, so close to 100% are expected to fail:
+   G15 passes the bar but becomes total. The gateway's timeout is per phase, not
+   per call, which is why 20 ms gave 0.28 while 46% of calls take longer than
+   20 ms in total. 12 ms would likely give 50% to 90% but is outside your range.
+3. After either change: one G09 and one G15 debug run, the gate again, then the
+   dev set and tuning as planned.
+
+### Also done today
+
+- Methods made v0.2-aware with v0.1 unchanged: golden test on synthetic
+  recordings, and on the 92 real v0.1 test recordings 2,208 free diagnoses and
+  736 LLM request hashes identical before and after (D-179).
+- Gate, visibility, capacity and tuning scripts ready for v0.2 (`--topology
+  v0.2`, D-182).
+- README front page (main) and this archive file (main and v02).
+
+### Server state now
+
+Branch v02, v0.2 stack up and idle (10 containers), no runner process, lock
+free, no netem anywhere. Recordings: `recordings/v02/headroom-30`,
+`headroom-20`, `debug` (debug label; no dev or test data exists).
+
+
+## MORNING_REPORT-v02-dev.md: v0.2 dev set and tuning, 2026-12-03
+
+Branch v02. The gate passed after D-185 (D-186); the dev set was recorded and
+both tuning procedures ran. **Stopped before the freeze**: D-187 condition 4
+(not at floor) fails. No freeze, no tag, no test runs. Nothing of the Coach
+backend was stopped, restarted or changed.
+
+### Result
+
+| D-187 condition | Result |
+|---|---|
+| 1 dev set 29 of 29 ok and verified, no qdisc left, Coach unchanged | yes |
+| 2 tuning finished, no item changing a method, evidence or recording | yes |
+| 3 not at ceiling (a method under 100% top-1 component) | yes: best 15 of 20 |
+| 4 not at floor (no fault missed by every method on all its dev runs) | **no**: G09 and G15 |
+| 5 LLM spend under EUR 3 | yes: EUR 1.94 |
+
+### Top-1 component on the 20 dev fault runs (full view, cut 120 s, selected settings)
+
+| Fault | Truth | Rules | Statistical | LLM V2 |
+|---|---|---|---|---|
+| G01 | mock_llm | 2 | 2 | 2 |
+| G03 | mock_llm | 2 | 2 | 2 |
+| G06 | retriever | 2 | 2 | 2 |
+| G07 | retriever | 2 | 2 | 2 |
+| G09 | retriever | **0** (checker) | **0** (none) | **0** (checker) |
+| G10 | redis | 2 | 2 | 2 |
+| G11 | redis | 0 (retriever) | 0 (retriever) | 1 |
+| G12 | checker | 2 | 2 | 2 |
+| G14 | worker | 0 (mock_llm) | 2 | 2 |
+| G15 | gateway | **0** (mock_llm) | **0** (checker) | **0** (checker) |
+| Total | | 12 | 14 | 15 |
+| False alarms (9 controls) | | 0 | 0 | 0 |
+
+Selected settings (D-188): rules `share_rise` 0.1, `block_shift` 0.05 (both
+views); statistical full `z_threshold` 2.5, `bin_s` 5, `share_sd_floor` 0.05,
+app-only `z_threshold` 2.5, `share_sd_floor` 0.05; LLM V2 (prompt sha256
+`b9c94c80...`). App-only: rules 10, statistical 12 of 20.
+
+G09 and G15 are the two conditions built to mislead: a silent retriever whose
+symptom is a drop in the checker's block share, and a gateway setting whose
+symptom is checker calls failing. All three methods blame the component where
+the symptom shows. The LLM had the right component in its top 3 on 3 of the 4
+runs. Each fault has only 2 dev runs.
+
+### Timeline (UTC)
+
+- 20:27 to 00:08: dev set, seed 30001, `--plan dev`, 20 rps: 29 runs, all ok
+  and verified, qdisc clean, Coach units unchanged. Expected restarts only (C2
+  worker restart decoy).
+- 00:10: dev recordings copied to this Mac read-only (sftp, 128 MB).
+- 00:12 to 01:16: D-167 tuning (2,916 rules and 135 statistical settings, 2
+  workers). 00:20 to 00:30: D-169 tuning (87 Haiku calls, EUR 0.068, no API
+  errors).
+
+### Needs the owner
+
+Condition 4 is your rule, so I stopped. Options:
+1. **Freeze as tuned and record the test set.** G09 and G15 stay as the hard
+   cases; a miss by every method is a result, and 2 dev runs per fault is
+   thin evidence of a floor. Recommended: the other 8 faults separate the
+   methods (12, 14 and 15 of 20), and condition 4 can be read on top 3, where
+   only G09 on one run is missed by the LLM.
+2. Drop G09 and G15 from the test schedule (8 faults, 64 fault runs, less
+   power; D-179 counts change).
+3. Change the faults or the evidence (new entry, debug runs, new dev set).
+
+Whichever you choose, the freeze steps are ready: tests, freeze record, tag
+`v0.2-freeze` with the prompt hash, `--plan test` at seed 35001.
+
+### Server state now
+
+Branch v02 at ef3aa7b, v0.2 stack up and idle (10 containers), no runner
+process, lock free, no netem. Recordings: `recordings/v02/dev` (29 runs) plus
+the headroom and debug roots. No test data exists.
+
+
+## TEST_COMPLETE-v02.md: v0.2 test set recording: stopped by the owner after 84 of 110 runs
+
+
+The owner stopped the batch at the end of block 6, after 84 of the 110 planned
+runs, to get results sooner (D-192). No method ran on a test run before the stop
+and D-192 were written.
+
+### Batch
+
+- Code: tag `v0.2-freeze`, server checkout clean (D-190).
+- Label test, seed 35001, `--plan test`: 8 blocks of 13 conditions, plus one
+  extra control in each of blocks 1 to 6 (110 runs). Schedule in
+  `recordings/v02/test/.schedule/seed-35001.json` (on the server).
+- 20 rps (D-183), Coach backup pause on.
+
+### Result
+
+| | Each fault (10) | control_plain | control_load_spike | control_restart | Total |
+|---|---|---|---|---|---|
+| Recorded | 6 | 8 | 8 | 8 | 84 |
+| Planned | 8 | 10 | 10 | 10 | 110 |
+
+- 84 of 84 runs ok and injection verified. Every post-run check is clean (no
+  netem qdisc) and healthy, and no recovery window was cut short.
+- The 20 container restarts are the ones the conditions cause: G10 redis (6),
+  G14 worker (6), the restart decoy on the worker (8).
+- Reset failures: 0. Reruns: 0. Runs dropped: 0.
+- Coach backend: `coach-backend.service` and the backup timer were active in
+  all 84 post-run snapshots. Nothing Coach was touched.
+- Time range (incident times): 2026-12-03 09:54:43Z to 20:26:54Z.
+- Size on the server: 371 MB under `recordings/v02/test/`.
+
+### Stop
+
+- A watcher stopped the runner (SIGTERM) at 20:31:32Z, 5 s after run 85 started
+  its reset. Run 85's injector log shows only the reset start, so nothing was
+  injected. Its folder is in `recordings/v02/test-aborted/`.
+- Checked after the stop: lock free, no runner or load generator process,
+  Toxiproxy with no toxics, no netem qdisc in the redis namespace, fault modes
+  off in mock_llm and checker, no worker ballast, no stress-ng in the retriever,
+  the live config hashes of checker, retriever and gateway equal to the normal
+  files, all containers running and healthy (Jaeger restarted by run 85's reset
+  step, which finished on its own).
+- Runs 85 to 110 were not started; their seeds are unused.
+
+
+## RESULTS-v02.md: v0.2 test results on the 84 runs (D-191, D-192)
+
+
+Scored after D-192, with the D-191 plan and the D-190 frozen settings, by
+`blastradius.scripts.evaluate_v02`. Full tables: `results/v02-test/results.md`
+and `results.json`; Haiku subset run ids in `results/v02-test/subset.json`.
+Per-run diagnoses stay local (not committed), as in v0.1.
+
+### Primary comparisons (full view, cut 120 s, sample 1)
+
+| Method | Top-1 component (60 fault runs) | Top-3 component | False alarm (24 controls) |
+|---|---|---|---|
+| Rules (baseline) | 0.63 [0.51, 0.74] | 0.63 | 0.00 [0.00, 0.14] |
+| Statistical | 0.70 [0.57, 0.80] | 0.80 | 0.00 [0.00, 0.14] |
+| LLM Haiku 5.5 | 0.72 [0.59, 0.81] | 0.87 | 0.12 [0.04, 0.31] |
+| LLM Opus 5.5 | 0.92 [0.82, 0.96] | 1.00 | 0.33 [0.18, 0.53] |
+| Random | 0.17 | 0.45 | 0.92 |
+
+Exact McNemar against the rules, Holm over the 6 tests:
+
+| Family | Method | b / c | p (Holm) | Reject | Diff [95% CI] |
+|---|---|---|---|---|---|
+| Top-1 | Statistical | 4 / 0 | 0.50 | no | +0.067 [+0.017, +0.133] |
+| Top-1 | Haiku | 10 / 5 | 0.75 | no | +0.083 [-0.033, +0.217] |
+| Top-1 | Opus | 18 / 1 | 0.0005 | yes | +0.283 [+0.167, +0.417] |
+| False alarm | Statistical | 0 / 0 | 1.00 | no | 0 |
+| False alarm | Haiku | 0 / 3 | 0.75 | no | +0.125 [0.000, +0.250] |
+| False alarm | Opus | 0 / 8 | 0.039 | yes | +0.333 [+0.167, +0.542] |
+
+- Opus localises the root component more often than the rules (significant),
+  and raises more false alarms than the rules (significant). Statistical and
+  Haiku are ahead of the rules on top-1, but not significantly with 60 runs.
+- The tests have less power than planned (60 and 24 runs instead of 80 and 30,
+  D-192).
+
+### Descriptive
+
+- Per fault (top-1, 6 runs each):
+  - G09 (retriever empty index): missed by every method except Opus (2 of 6).
+  - G15 (gateway misconfiguration): only Opus finds it (6 of 6); 0 for every
+    other method.
+  - G11 (redis network loss): missed by the rules and statistical (0 of 6);
+    found by Haiku and Opus (6 of 6).
+- False alarms per control type: Opus 6 of 8 on the restart decoy (it blames
+  the restarted worker), 1 of 8 each on plain and load spike. Haiku 2 plain,
+  1 load spike, 0 restart. Rules and statistical 0 everywhere.
+- Haiku parse failures: 5 of 84 primary answers failed the strict parser and
+  count as wrong (D-191): 4 fault runs and 1 control. In the one checked
+  (r_e34a779ce074af51, G01), the first candidate was right but a later
+  candidate paired a component with fault type `none`. Opus had none.
+- App-only view (top-1 / false alarm): rules 0.50 / 0, statistical 0.60 / 0,
+  Haiku 0.68 / 0.04. Opus did not run on this view (D-191).
+- Evidence cuts (subset, 50 fault runs, 15 controls), Haiku full view top-1 at
+  15/30/60/120 s: 36/37/38/36 of 50; false alarms 4/2/2/1 of 15. On all 84
+  runs, rules 35/40/42/38 of 60 and statistical 38/38/39/42 of 60; statistical
+  false alarms fall from 9 of 24 at 15 s to 0 at 120 s.
+- Time to diagnosis (median, fault runs): rules and statistical 15.1 s, Haiku
+  17.6 s (subset).
+- Haiku run-to-run agreement (subset, samples 1 to 3): all three agree on 57 of
+  65 runs.
+- CPU steal: mean 0.01%, max 2% in any sample, so it does not explain the
+  results.
+
+### Cost
+
+- Opus batch, 84 calls: EUR 1.27. Haiku, 493 calls: EUR 0.43. No API errors.
+- Ledger after scoring: EUR 3.64 of the EUR 10 cap.
+

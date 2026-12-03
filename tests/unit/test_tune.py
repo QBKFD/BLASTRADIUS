@@ -27,8 +27,10 @@ def _row(correct: bool, top1: str) -> dict:
 
 
 def test_selection_order(monkeypatch) -> None:
-    monkeypatch.setattr(tune, "settings", lambda m: [{"a": 1}, {"a": 2}, {"a": 3}, {"a": 4}])
-    monkeypatch.setattr(tune, "off_default", lambda m, s: {1: 1, 2: 1, 3: 0, 4: 0}[s["a"]])
+    monkeypatch.setattr(
+        tune, "settings", lambda m, t=None: [{"a": 1}, {"a": 2}, {"a": 3}, {"a": 4}]
+    )
+    monkeypatch.setattr(tune, "off_default", lambda m, s, t=None: {1: 1, 2: 1, 3: 0, 4: 0}[s["a"]])
     truths = [_t("F1"), _t("F1"), _t("none")]
     rows = [
         [
@@ -61,3 +63,20 @@ def test_search_on_synthetic_recordings(tmp_path, monkeypatch) -> None:
     assert set(res["chosen_scores"]) >= {"top1_component", "per_fault", "false_alarms"}
     assert res["leave_one_run_out"]["controls"] == 1
     assert res["default_in_grid"] is True  # z_threshold 3.0 is the default
+
+
+def test_v02_grid_and_base_params() -> None:
+    """D-182: the v0.2 rules grid adds block_shift and queue_rise to D-167's and is
+    applied to the v0.2 defaults; v0.1 keeps the D-167 grid and RuleParams()."""
+    from blastradius.rca import rules
+
+    assert len(tune.settings("rules")) == 324
+    assert len(tune.settings("rules", "v0.2")) == 324 * 9
+    assert len(tune.settings("statistical", "v0.2")) == len(tune.settings("statistical"))
+    assert tune.base_params("rules") == rules.RuleParams()
+    assert tune.base_params("rules", "v0.2").independent_output_rules
+    default = {"share_rise": 0.3, "served_ratio_max": 0.2, "throttle_rise": 0.1,
+               "latency_ratio": 2.0, "cpu_ratio": 2.0, "block_shift": 0.02,
+               "queue_rise": 20.0}  # fmt: skip
+    assert tune.off_default("rules", default, "v0.2") == 0
+    assert default in tune.settings("rules", "v0.2")

@@ -1,0 +1,22 @@
+# v0.2: scrapes the five traced services directly, not through Toxiproxy (D-069).
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: gateway
+    static_configs:
+      - targets: ["gateway:8000"]
+  - job_name: checker
+    static_configs:
+      - targets: ["checker:8001"]
+  - job_name: mock_llm
+    static_configs:
+      - targets: ["mock_llm:8002"]
+  - job_name: retriever
+    static_configs:
+      - targets: ["retriever:8003"]
+  - job_name: worker
+    static_configs:
+      - targets: ["worker:8004"]

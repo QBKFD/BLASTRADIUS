@@ -10,7 +10,8 @@ from pathlib import Path
 
 SEED = 20261126
 N_PROMPTS = 2000
-N_MALICIOUS = 100  # 5%
+N_MALICIOUS = 100  # 5%: data/prompts.jsonl (v0.1)
+N_MALICIOUS_V02 = 400  # 20%: data/prompts_v02.jsonl (D-185)
 
 TASKS = [
     "Summarise the following note about {topic} in {n} sentences.",
@@ -98,9 +99,10 @@ def load(path: Path) -> list[Prompt]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Write the synthetic prompt set.")
     parser.add_argument("--out", type=Path, default=Path("data/prompts.jsonl"))
+    parser.add_argument("--malicious", type=int, default=N_MALICIOUS)
     args = parser.parse_args()
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(dumps(generate()))
+    args.out.write_text(dumps(generate(n_malicious=args.malicious)))
 
 
 if __name__ == "__main__":

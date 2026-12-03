@@ -39,7 +39,11 @@ def read_cgroup_csv(path: Path) -> dict[str, list[dict]]:
     with path.open() as f:
         for row in csv.DictReader(f):
             out[row["container"]].append(
-                {k: float(v) if k == "ts" else int(v) for k, v in row.items() if k != "container"}
+                {
+                    k: float(v) if k == "ts" else (int(v) if v not in ("", None) else None)
+                    for k, v in row.items()
+                    if k != "container"
+                }
             )
     return out
 

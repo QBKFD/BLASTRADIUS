@@ -169,12 +169,13 @@ def test_docker_rows_include_stopped_containers() -> None:
     stats = parse_stats(stats_lines)
     assert set(stats) == {"blastradius-gateway-1"}
     ps = ["blastradius-gateway-1\trunning", "blastradius-checker-1\texited"]
-    rows = recorder.merge_docker_sample(10.0, ps, stats)
+    anon = {"blastradius-gateway-1": 30 * 2**20, "blastradius-checker-1": 5}
+    rows = recorder.merge_docker_sample(10.0, ps, stats, anon)
     text = recorder.docker_csv_header() + recorder.docker_csv_rows(rows)
     assert text.splitlines() == [
-        "ts,container,state,cpu_pct,mem_bytes,mem_limit_bytes",
-        "10.000,blastradius-checker-1,exited,,,",
-        f"10.000,blastradius-gateway-1,running,12.50,{50 * 2**20},{256 * 2**20}",
+        "ts,container,state,cpu_pct,mem_bytes,mem_limit_bytes,mem_anon_bytes",
+        "10.000,blastradius-checker-1,exited,,,,",
+        f"10.000,blastradius-gateway-1,running,12.50,{50 * 2**20},{256 * 2**20},{30 * 2**20}",
     ]
 
 
@@ -217,5 +218,47 @@ def test_monitor_ps_and_cgroup_parsing(tmp_path: Path) -> None:
     (scope / "memory.events").write_text("low 0\nmax 2\noom 1\noom_kill 1\n")
     assert read_cgroup("abc", tmp_path) == {
         "nr_periods": 100, "nr_throttled": 7, "throttled_usec": 350000, "oom_kill": 1,
+        "memory_current": None, "memory_max": None, "anon": None, "file": None,
+        "slab_reclaimable": None, "slab_unreclaimable": None,
     }  # fmt: skip
+    (scope / "memory.current").write_text("300\n")
+    (scope / "memory.max").write_text("268435456\n")
+    (scope / "memory.stat").write_text(
+        "anon 100\nfile 150\nkernel 40\nslab_reclaimable 30\nslab_unreclaimable 5\n"
+    )
+    mem = read_cgroup("abc", tmp_path)
+    assert (mem["memory_current"], mem["memory_max"], mem["anon"]) == (300, 268435456, 100)
+    assert (mem["file"], mem["slab_reclaimable"], mem["slab_unreclaimable"]) == (150, 30, 5)
+    (scope / "memory.max").write_text("max\n")
+    assert read_cgroup("abc", tmp_path)["memory_max"] is None
     assert read_cgroup("missing", tmp_path) is None
+
+
+def test_memory_fraction_prefers_cgroup_anon() -> None:
+    """v0.2 recordings carry cgroup anon; the methods use it instead of docker
+    stats memory, which includes reclaimable slab (D-168, D-174, D-175)."""
+    from blastradius.rca.features import memory_fraction
+    from blastradius.rca.recording import DockerRow
+
+    mib = 2**20
+    v01 = DockerRow(0.0, "blastradius-mock_llm-1", "running", 1.0, 250 * mib, 256 * mib)
+    v02 = DockerRow(0.0, "blastradius-mock_llm-1", "running", 1.0, 250 * mib, 256 * mib, 60 * mib)
+    assert memory_fraction(v01) == 250 / 256
+    assert memory_fraction(v02) == 60 / 256
+    assert memory_fraction(DockerRow(0.0, "x", "running", None, None, None)) is None
+
+
+def test_loader_reads_mem_anon_column(tmp_path: Path) -> None:
+    from blastradius.rca.recording import load_docker
+
+    path = tmp_path / "docker_stats.csv"
+    path.write_text(
+        "ts,container,state,cpu_pct,mem_bytes,mem_limit_bytes,mem_anon_bytes\n"
+        "1.0,blastradius-worker-1,running,2.0,100,200,50\n"
+        "2.0,blastradius-worker-1,exited,,,,\n"
+    )
+    rows = load_docker(path)
+    assert rows[0].mem_anon_bytes == 50 and rows[1].mem_anon_bytes is None
+    old = tmp_path / "old.csv"
+    old.write_text("ts,container,state,cpu_pct,mem_bytes,mem_limit_bytes\n1.0,x,running,1,2,3\n")
+    assert load_docker(old)[0].mem_anon_bytes is None
