@@ -1,7 +1,7 @@
 # Decisions
 
 Report files named in this document (STAGE1.md, DAY_REPORT.md, MORNING_REPORT*.md,
-TEST_COMPLETE.md) are sections of [docs/archive/REPORTS.md](docs/archive/REPORTS.md)
+TEST_COMPLETE.md) are sections of [docs/archive/REPORTS.md](archive/REPORTS.md)
 since 2026-12-02.
 
 Every design choice, when it was made, and whether it was made before or after seeing
@@ -2430,3 +2430,19 @@ All entries below: 2026-11-30, owner, before any dev recording. D-113 accepted.
   batch calls, about EUR 2.5 in total.
 - With 60 and 24 runs the tests have less power than planned (80 and 30); this
   is stated with the results.
+
+### D-193 Markdown docs in docs/, CLAUDE.md in .claude/
+- Owner, 2026-12-07: no Markdown files at the top of the repository; the docs go
+  in one folder.
+- README, PLAN, FAULTS, DECISIONS, RECORDING_FORMAT and V02_DESIGN moved to
+  `docs/`. GitHub still shows `docs/README.md` on the repository's front page.
+  Their links were rewritten for the new place. `pyproject.toml` (readme), the
+  Dockerfile, the figure scripts' README path and the FAULTS test follow.
+  Mentions such as "PLAN.md" in code comments name the document and stay as they
+  are.
+- CLAUDE.md moved to `.claude/CLAUDE.md`, the other place Claude Code reads it
+  from at start-up. Alternative: `docs/CLAUDE.md`; not taken because Claude Code
+  would read it only when working on a file in `docs/`, so the shared-server rule
+  could be missed.
+- PLAN's link to STAGE1.md was already broken before the move (the file is no
+  longer in the repository); left as it is.

@@ -22,7 +22,8 @@ ENV UV_COMPILE_BYTECODE=1 \
     PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY pyproject.toml uv.lock LICENSE ./
+COPY docs/README.md ./docs/README.md
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 COPY data ./data

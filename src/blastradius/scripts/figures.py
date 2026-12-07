@@ -19,7 +19,7 @@ from pathlib import Path
 
 RESULTS = Path("results/test/results.json")
 FIG_DIR = Path("docs/figures")
-README = Path("README.md")
+README = Path("docs/README.md")
 BEGIN = "<!-- v01-results:begin -->"
 END = "<!-- v01-results:end -->"
 

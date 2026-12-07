@@ -33,7 +33,7 @@ from blastradius.v02 import faults as F
 
 RESULTS = Path("results/v02-test/results.json")
 FIG_DIR = Path("docs/figures/v02")
-README = Path("README.md")
+README = Path("docs/README.md")
 BEGIN = "<!-- v02-results:begin -->"
 END = "<!-- v02-results:end -->"
 

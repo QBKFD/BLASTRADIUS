@@ -2,7 +2,7 @@
 name = "blastradius"
 version = "0.0.0"
 description = "Benchmark for root cause analysis methods on a small AI microservice system."
-readme = "README.md"
+readme = "docs/README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Jakub Waszczak" }]

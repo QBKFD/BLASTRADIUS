@@ -210,7 +210,7 @@ def test_catalog_matches_faults_md() -> None:
         f = cat[fid]
         assert (f.fault_name, f.difficulty, f.component, f.fault_type) == row
     table = {}
-    for line in (ROOT / "FAULTS.md").read_text().splitlines():
+    for line in (ROOT / "docs" / "FAULTS.md").read_text().splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cells) == 6 and cells[0].startswith("F") and cells[0][1:].isdigit():
             table[cells[0]] = tuple(cells[1:5])
